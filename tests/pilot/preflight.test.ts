@@ -1,10 +1,21 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
-import { chmodSync, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { accessSync, chmodSync, constants as fsConstants, mkdirSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { runPreflight, formatReport, exitCode, platformKey, lockHasPlatform, validateOrigin, parseListeners } from '../../scripts/pilot/preflight.mjs';
 import { readIdentityConfig } from '../../src/lib/server/config';
+
+/**
+ * Whether this process can still read `path` after chmod 000. Only root can, so the "unreadable file"
+ * case cannot be set up there (as in a root container); everywhere else the assertions run.
+ */
+function readableDespiteMode000(path: string): boolean {
+  try { accessSync(path, fsConstants.R_OK); } catch { return false; }
+  // A readable mode-000 file is only acceptable for root; anything else is a real failure.
+  expect(process.getuid?.(), 'a mode-000 file is readable only by root').toBe(0);
+  return true;
+}
 
 const SECRET = 'synthetic-preflight-secret-value-0123456789-SENTINEL';
 let dir = '';
@@ -72,6 +83,7 @@ describe('configuration', () => {
     expect(check.status).toBe('FAIL');
     expect(check.message).not.toContain(SECRET);
     chmodSync(file, 0o000);
+    if (readableDespiteMode000(file)) return;
     const unreadable = runPreflight(context({ envFile: file }));
     expect(find(unreadable, 'env-file').status).toBe('FAIL');
     expect(find(unreadable, 'config').status).toBe('FAIL');
