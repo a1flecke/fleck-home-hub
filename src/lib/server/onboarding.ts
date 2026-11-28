@@ -2,13 +2,15 @@ import type Database from 'better-sqlite3';
 import { Worker } from 'node:worker_threads';
 import workerSource from './onboarding-worker.js?raw';
 import { setupCodeHash, usableSetupCode } from './setup-code';
+import { createSlotLimiter } from './slot-limiter';
 
 export type InitialParent = { name: string; email: string; password: string; household: string; timezone: string };
 type Provisioning =
   | { kind: 'setup'; hash: string; input: InitialParent }
   | { kind: 'child'; actor: string; householdId: string; requestId: string | null; input: { name: string; username: string | null; password: string } };
 type Result = { userId: string; cookies: string[] };
-let activeProvisioning = 0;
+/** At most two provisioning workers at once; more wait for a slot (bounded) instead of being refused. */
+export const provisioningSlots = createSlotLimiter(2, { waitMs: 10_000, maxWaiting: 20 });
 
 export async function provisionFirstParent(db: Database.Database, config: { secret: string; origin: string }, code: string, input: InitialParent): Promise<string[]> {
   const { name, email, password, household, timezone } = input;
@@ -24,8 +26,7 @@ export async function provisionFirstParent(db: Database.Database, config: { secr
 }
 
 export async function runOnboardingProvisioning(db: Database.Database, config: { secret: string; origin: string }, operation: Provisioning): Promise<Result> {
-  if (activeProvisioning >= 2) throw new Error('Account provisioning is busy');
-  activeProvisioning++;
+  const release = provisioningSlots.tryAcquire() ?? await provisioningSlots.acquire();
   try {
     return await new Promise((resolve, reject) => {
       const worker = new Worker(workerSource, {
@@ -49,7 +50,7 @@ export async function runOnboardingProvisioning(db: Database.Database, config: {
       });
     });
   } finally {
-    activeProvisioning--;
+    release();
   }
 }
 
