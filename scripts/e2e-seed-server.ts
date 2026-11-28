@@ -12,11 +12,17 @@ import { hashPassword } from 'better-auth/crypto';
  */
 export const SEED_PORT = 4175;
 
-type MemberInput = { name: string; role: 'parent' | 'kid'; disabled?: boolean };
-type ChoreInput = { key: string; assignee: string; title: string; description?: string; dueDate: string; rewardCents?: number | null; status?: 'todo' | 'pending_verification' | 'needs_rework' | 'verified' };
-type HouseholdInput = { name?: string; members: MemberInput[]; chores?: ChoreInput[] };
+/** `userId` adds an existing seeded user (from an earlier call) instead of creating an account. */
+type MemberInput = { name: string; role: 'parent' | 'kid'; disabled?: boolean; userId?: string };
+/** `createdAt` (ISO) fixes the chore's created and updated time, for lists that sort by recency. */
+type ChoreInput = { key: string; assignee: string; title: string; description?: string; dueDate: string; rewardCents?: number | null; status?: 'todo' | 'pending_verification' | 'needs_rework' | 'verified'; createdAt?: string };
+/** A recorded payment to a child; `child` and `actor` are member names in this household. */
+type PayoutInput = { key: string; child: string; actor: string; amountCents: number; paidDate: string; note?: string; createdAt?: string };
+/** A correction of an earlier payout, by its key. */
+type ReversalInput = { payout: string; actor: string; reason: string; createdAt?: string };
+type HouseholdInput = { name?: string; members: MemberInput[]; chores?: ChoreInput[]; payouts?: PayoutInput[]; reversals?: ReversalInput[] };
 export type SeededMember = { id: string; name: string; role: 'parent' | 'kid'; email: string; password: string; disabled: boolean };
-export type SeededHousehold = { id: string; name: string; members: Record<string, SeededMember>; chores: Record<string, string> };
+export type SeededHousehold = { id: string; name: string; members: Record<string, SeededMember>; chores: Record<string, string>; payouts: Record<string, string> };
 
 const MAX_BODY_BYTES = 64 * 1024;
 const statuses = new Set(['todo', 'pending_verification', 'needs_rework', 'verified']);
@@ -38,11 +44,23 @@ function validate(value: unknown): HouseholdInput {
   const names = new Set<string>();
   for (const member of input.members) {
     if (!member || typeof member.name !== 'string' || !member.name.trim() || member.name.length > 60 || (member.role !== 'parent' && member.role !== 'kid') || names.has(member.name)) throw new Error('each member needs a unique name and a parent or kid role');
+    if (member.userId !== undefined && (typeof member.userId !== 'string' || !member.userId)) throw new Error('userId must name an existing seeded user');
     names.add(member.name);
   }
   if (!input.members.some(member => member.role === 'parent' && !member.disabled)) throw new Error('a household needs an active parent');
+  const instant = (value: unknown) => value === undefined || (typeof value === 'string' && !Number.isNaN(Date.parse(value)));
+  const date = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
+  const role = (name: string) => input.members.find(member => member.name === name)?.role;
   for (const chore of input.chores ?? []) {
-    if (!chore || typeof chore.key !== 'string' || !names.has(chore.assignee) || typeof chore.title !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(chore.dueDate) || (chore.status && !statuses.has(chore.status))) throw new Error('each chore needs a key, a member assignee, a title and a date');
+    if (!chore || typeof chore.key !== 'string' || !names.has(chore.assignee) || typeof chore.title !== 'string' || !date(chore.dueDate) || (chore.status && !statuses.has(chore.status)) || !instant(chore.createdAt)) throw new Error('each chore needs a key, a member assignee, a title and a date');
+  }
+  const payoutKeys = new Set<string>();
+  for (const payout of input.payouts ?? []) {
+    if (!payout || typeof payout.key !== 'string' || payoutKeys.has(payout.key) || role(payout.child) !== 'kid' || role(payout.actor) !== 'parent' || !Number.isSafeInteger(payout.amountCents) || payout.amountCents <= 0 || !date(payout.paidDate) || !instant(payout.createdAt)) throw new Error('each payout needs a unique key, a child, a parent actor, a positive amount and a date');
+    payoutKeys.add(payout.key);
+  }
+  for (const reversal of input.reversals ?? []) {
+    if (!reversal || !payoutKeys.has(reversal.payout) || role(reversal.actor) !== 'parent' || typeof reversal.reason !== 'string' || !reversal.reason.trim() || !instant(reversal.createdAt)) throw new Error('each reversal needs a seeded payout, a parent actor and a reason');
   }
   return input;
 }
@@ -66,7 +84,13 @@ export function startSeedServer(config: { dbPath: string }): Server {
     // Better Auth 1.7 writes for email sign-up on SQLite: a user, and a credential account whose
     // accountId is the user id, with ISO dates and 0/1 booleans. The app verifies the default hash.
     const accounts: { member: SeededMember; hash: string }[] = [];
-    for (const member of input.members) {
+    // An existing user joins this household too: that is how a test builds a person who belongs to
+    // several households. Only a membership is written; the caller keeps their credentials.
+    for (const member of input.members.filter(member => member.userId)) {
+      if (!db.prepare('SELECT 1 FROM "user" WHERE id = ?').get(member.userId)) throw new Error(`No seeded user ${member.userId}`);
+      members[member.name] = { id: member.userId!, name: member.name, role: member.role, email: '', password: '', disabled: !!member.disabled };
+    }
+    for (const member of input.members.filter(member => !member.userId)) {
       const email = `fresh-${slug(member.name)}-${randomUUID()}@example.test`;
       const password = `synthetic-fresh-${randomUUID()}`;
       const seeded = { id: randomUUID(), name: member.name, role: member.role, email, password, disabled: !!member.disabled };
@@ -74,6 +98,7 @@ export function startSeedServer(config: { dbPath: string }): Server {
       accounts.push({ member: seeded, hash: await hashPassword(password) });
     }
     const chores: Record<string, string> = {};
+    const payouts: Record<string, string> = {};
     db.transaction(() => {
       const now = new Date().toISOString();
       for (const { member, hash } of accounts) {
@@ -90,13 +115,24 @@ export function startSeedServer(config: { dbPath: string }): Server {
         const id = `fresh-chore-${randomUUID()}`;
         const status = chore.status ?? 'todo';
         const reward = chore.rewardCents ?? null;
+        const at = chore.createdAt ?? now;
         db.prepare('INSERT INTO chore (id, household_id, assignee_id, title, description, due_date, reward_cents, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(id, householdId, members[chore.assignee].id, chore.title, chore.description ?? null, chore.dueDate, reward, status, now, now);
-        if (status === 'verified' && reward) db.prepare('INSERT INTO earning (id, chore_id, household_id, child_id, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, householdId, members[chore.assignee].id, reward, now);
+          .run(id, householdId, members[chore.assignee].id, chore.title, chore.description ?? null, chore.dueDate, reward, status, at, at);
+        if (status === 'verified' && reward) db.prepare('INSERT INTO earning (id, chore_id, household_id, child_id, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, householdId, members[chore.assignee].id, reward, at);
         chores[chore.key] = id;
       }
+      for (const payout of input.payouts ?? []) {
+        const id = `fresh-payout-${randomUUID()}`;
+        db.prepare('INSERT INTO payout (id, household_id, child_id, actor_id, amount_cents, paid_date, note, request_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(id, householdId, members[payout.child].id, members[payout.actor].id, payout.amountCents, payout.paidDate, payout.note ?? null, randomUUID(), payout.createdAt ?? now);
+        payouts[payout.key] = id;
+      }
+      for (const reversal of input.reversals ?? []) {
+        db.prepare('INSERT INTO payout_reversal (id, payout_id, actor_id, reason, created_at) VALUES (?, ?, ?, ?, ?)')
+          .run(randomUUID(), payouts[reversal.payout], members[reversal.actor].id, reversal.reason, reversal.createdAt ?? now);
+      }
     }).immediate();
-    return { id: householdId, name, members, chores };
+    return { id: householdId, name, members, chores, payouts };
   }
 
   const server = createServer((request, response) => {
