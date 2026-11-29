@@ -56,21 +56,8 @@ for (const [key, name, role] of [
   const { user } = await auth.api.signUpEmail({ body: { name, email: `${key}@example.test`, password: `synthetic-${key}-password` } });
   addMembership.run(user.id, prepHousehold, role);
 }
-// Dashboard calendar journeys: an isolated household in a non-host time zone.
-const calendarParent = await auth.api.signUpEmail({ body: { name: 'Calendar Parent', email: 'calendar-parent@example.test', password: 'synthetic-calendar-parent-password' } });
-const calendarKid = await auth.api.signUpEmail({ body: { name: 'Calendar Kid', email: 'calendar-kid@example.test', password: 'synthetic-calendar-kid-password' } });
-db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run('synthetic-calendar-household', 'Calendar household');
-db.prepare('INSERT INTO household_settings (household_id, timezone) VALUES (?, ?)').run('synthetic-calendar-household', 'Pacific/Kiritimati');
-db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(calendarParent.user.id, 'synthetic-calendar-household', 'parent');
-db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(calendarKid.user.id, 'synthetic-calendar-household', 'kid');
-const emptyCalendarParent = await auth.api.signUpEmail({ body: { name: 'Calendar Empty Parent', email: 'calendar-empty-parent@example.test', password: 'synthetic-calendar-empty-parent-password' } });
-db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run('synthetic-calendar-empty-household', 'Empty calendar household');
-db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(emptyCalendarParent.user.id, 'synthetic-calendar-empty-household', 'parent');
-// Grocery endpoint journeys: a valid sign-in with no active household membership.
-const disabledGrocery = await auth.api.signUpEmail({ body: { name: 'Disabled Grocery Member', email: 'disabled-grocery@example.test', password: 'synthetic-disabled-grocery-password' } });
+// checklist-templates.spec.ts still signs in as a disabled parent of the bootstrap household.
 const bootstrapParent = db.prepare("SELECT id FROM user WHERE email = 'parent@example.test'").get() as { id: string };
-db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run('synthetic-disabled-grocery-household', 'Disabled grocery household');
-db.prepare('INSERT INTO membership (user_id, household_id, role, disabled_at, disabled_by) VALUES (?, ?, ?, ?, ?)').run(disabledGrocery.user.id, 'synthetic-disabled-grocery-household', 'kid', Date.now(), bootstrapParent.id);
 const disabledExpense = await auth.api.signUpEmail({ body: { name: 'Disabled Expense Parent', email: 'disabled-expense@example.test', password: 'synthetic-disabled-expense-password' } });
 db.prepare('INSERT INTO membership (user_id, household_id, role, disabled_at, disabled_by) VALUES (?, ?, ?, ?, ?)').run(disabledExpense.user.id, household.id, 'parent', Date.now(), bootstrapParent.id);
 // Reuse journeys use per-test households from the seeding service (e2e/support/households.ts).
