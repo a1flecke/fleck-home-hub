@@ -1,11 +1,19 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Browser, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { freshHousehold, type SeededMember } from './support/households';
 
-async function signIn(page: Page, account = 'parent') {
+/** A parent, a child and a disabled parent, so expenses and payments start empty in every test. */
+const expenseHousehold = () => freshHousehold({
+  name: 'Expense household',
+  members: [{ name: 'Expense Parent', role: 'parent' }, { name: 'Expense Kid', role: 'kid' }, { name: 'Disabled Expense Parent', role: 'parent', disabled: true }]
+});
+
+async function signIn(page: Page, member: SeededMember) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(account + '@example.test');
-  await page.getByLabel('Password').fill('synthetic-' + account + '-password');
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page).toHaveURL(/\/dashboard/);
 }
@@ -17,9 +25,9 @@ function dateAfter(days: number) {
   return date.toISOString().slice(0, 10);
 }
 
-async function parentPage(browser: Browser, width: number, javaScriptEnabled = true) {
+async function parentPage(browser: Browser, parent: SeededMember, width: number, javaScriptEnabled = true) {
   const authenticated = await browser.newContext();
-  await signIn(await authenticated.newPage());
+  await signIn(await authenticated.newPage(), parent);
   const storageState = await authenticated.storageState();
   await authenticated.close();
   const context = await browser.newContext({ viewport: { width, height: 850 }, javaScriptEnabled, storageState });
@@ -28,7 +36,8 @@ async function parentPage(browser: Browser, width: number, javaScriptEnabled = t
 }
 
 test('parent plans a one-off expense, records payment and reverses it with native forms on a phone', async ({ browser }, testInfo) => {
-  const { context, page } = await parentPage(browser, 375, false);
+  const household = await expenseHousehold();
+  const { context, page } = await parentPage(browser, household.members['Expense Parent'], 375, false);
   try {
     await page.goto('/expenses?days=90');
     await expect(page.getByRole('heading', { name: 'Expenses', exact: true })).toBeVisible();
@@ -75,7 +84,8 @@ test('parent plans a one-off expense, records payment and reverses it with nativ
 });
 
 test('monthly expenses survive delayed hydration and support skip, pause, resume and end', async ({ browser }, testInfo) => {
-  const { context, page } = await parentPage(browser, 1280);
+  const household = await expenseHousehold();
+  const { context, page } = await parentPage(browser, household.members['Expense Parent'], 1280);
   let release!: () => void;
   let blocked!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -139,17 +149,20 @@ test('monthly expenses survive delayed hydration and support skip, pause, resume
 });
 
 test('expense loads and actions stay within active parent households', async ({ playwright }) => {
+  const household = await expenseHousehold();
   const origin = 'http://127.0.0.1:4173';
   const headers = { origin, accept: 'application/json', 'x-sveltekit-action': 'true' };
+  const elsewhere = await freshHousehold({ members: [{ name: 'Other Parent', role: 'parent' }] });
+  const accounts: (SeededMember | null)[] = [null, household.members['Expense Parent'], household.members['Expense Kid'], elsewhere.members['Other Parent'], household.members['Disabled Expense Parent']];
   const clients = [];
   try {
-    for (const account of ['anonymous', 'parent', 'kid', 'other-parent', 'disabled-expense']) {
+    for (const account of accounts) {
       const client = await playwright.request.newContext({ baseURL: origin });
       clients.push(client);
-      if (account === 'anonymous') continue;
-      const login = await client.post('/api/auth/sign-in/email', { headers: { origin }, data: { email: account + '@example.test', password: 'synthetic-' + account + '-password' } });
-      expect(login.status()).toBe(account === 'disabled-expense' ? 401 : 200);
-      if (account !== 'disabled-expense') expect((await client.get('/dashboard', { maxRedirects: 0 })).status()).toBe(200);
+      if (!account) continue;
+      const login = await client.post('/api/auth/sign-in/email', { headers: { origin }, data: { email: account.email, password: account.password } });
+      expect(login.status()).toBe(account.disabled ? 401 : 200);
+      if (!account.disabled) expect((await client.get('/dashboard', { maxRedirects: 0 })).status()).toBe(200);
     }
     const [anonymous, parent, child, other, disabled] = clients;
     const pairedDisplay = await playwright.request.newContext({ baseURL: origin });
@@ -224,13 +237,15 @@ async function beforeExpenseHydration(page: Page, url: string, edit: () => Promi
 }
 
 test('the dashboard links to expenses for parents only', async ({ page }) => {
-  await signIn(page, 'kid');
+  const household = await expenseHousehold();
+  await signIn(page, household.members['Expense Kid']);
   await expect(page.getByRole('heading', { name: /My Day/ })).toBeVisible();
   await expect(page.getByRole('link', { name: 'Expenses', exact: true })).toHaveCount(0);
 });
 
 test('a parent reaches expenses from the dashboard and retains a range set before hydration', async ({ page }) => {
-  await signIn(page);
+  const household = await expenseHousehold();
+  await signIn(page, household.members['Expense Parent']);
   await page.getByRole('link', { name: 'Expenses', exact: true }).click();
   await settle(page);
   await expect(page.getByRole('heading', { name: 'Expenses', exact: true })).toBeVisible();
@@ -248,7 +263,8 @@ test('a parent reaches expenses from the dashboard and retains a range set befor
 });
 
 test('edit, payment and reversal retain pre-hydration changes and recover rejected entries', async ({ page }) => {
-  await signIn(page);
+  const household = await expenseHousehold();
+  await signIn(page, household.members['Expense Parent']);
   const original = 'Synthetic movable bill';
   const renamed = 'Synthetic moved bill';
   const start = dateAfter(1);
@@ -326,7 +342,8 @@ test('edit, payment and reversal retain pre-hydration changes and recover reject
 });
 
 test('a plan entered with an earlier due date lets a parent dismiss overdue dates it never owed', async ({ browser }, testInfo) => {
-  const { context, page } = await parentPage(browser, 375, false);
+  const household = await expenseHousehold();
+  const { context, page } = await parentPage(browser, household.members['Expense Parent'], 375, false);
   const title = 'Synthetic backdated rent ' + testInfo.repeatEachIndex;
   try {
     await page.goto('/expenses');
