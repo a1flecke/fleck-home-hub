@@ -1,17 +1,21 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { freshHousehold, signInAs, type SeededMember } from './support/households';
 
-async function signIn(page: Page, email: string, password: string) {
-  const origin = 'http://127.0.0.1:4173';
-  const response = await page.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email, password } });
-  expect(response.status()).toBe(200);
+/** A parent and a child, so every test starts with no chores, lists or recovery dates. */
+const homeHousehold = () => freshHousehold({ name: 'Sample household', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
+
+async function signIn(page: Page, member: SeededMember) {
+  await signInAs(page, member);
 }
 
 test('a parent shares a packing list and a child marks an item ready', async ({ page, browser }, testInfo) => {
+  const household = await homeHousehold();
   const title = testInfo.repeatEachIndex ? 'Weekend Trip Packing ' + testInfo.repeatEachIndex : 'Weekend Trip Packing';
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, 'parent@example.test', 'synthetic-parent-password');
+  await signIn(page, household.members['Sample Parent']);
   await page.goto('/dashboard');
   await expect(page.getByRole('link', { name: 'Family lists', exact: true })).toBeVisible();
   await page.getByRole('link', { name: 'Family lists', exact: true }).click();
@@ -30,7 +34,7 @@ test('a parent shares a packing list and a child marks an item ready', async ({ 
   const childContext = await browser.newContext({ viewport: { width: 375, height: 812 } });
   try {
     const child = await childContext.newPage();
-    await signIn(child, 'kid@example.test', 'synthetic-kid-password');
+    await signIn(child, household.members['Sample Kid']);
     await child.goto('/dashboard');
     await child.getByRole('link', { name: 'Family lists', exact: true }).click();
     await settle(child);
@@ -47,8 +51,9 @@ test('a parent shares a packing list and a child marks an item ready', async ({ 
 });
 
 test('stale list edits remain rejected until the parent refreshes', async ({ page, browser }) => {
+  const household = await homeHousehold();
   const title = `Synthetic stale list ${Date.now()}`;
-  await signIn(page, 'parent@example.test', 'synthetic-parent-password');
+  await signIn(page, household.members['Sample Parent']);
   await page.goto('/lists');
   const create = page.getByRole('form', { name: 'Create a family list' });
   await create.getByLabel('List name').fill(title);
@@ -58,7 +63,7 @@ test('stale list edits remain rejected until the parent refreshes', async ({ pag
   const otherContext = await browser.newContext();
   try {
     const other = await otherContext.newPage();
-    await signIn(other, 'parent@example.test', 'synthetic-parent-password');
+    await signIn(other, household.members['Sample Parent']);
     await other.goto(url);
     await page.getByText('List details', { exact: true }).click();
     const first = page.getByRole('form', { name: 'Edit list details' });
@@ -81,8 +86,9 @@ test('stale list edits remain rejected until the parent refreshes', async ({ pag
 });
 
 test('list details entered before hydration survive and are submitted', async ({ page, browser }) => {
+  const household = await homeHousehold();
   const title = `Synthetic delayed list ${Date.now()}`;
-  await signIn(page, 'parent@example.test', 'synthetic-parent-password');
+  await signIn(page, household.members['Sample Parent']);
   const context = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   let release!: () => void, requested!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -110,6 +116,7 @@ test('list details entered before hydration survive and are submitted', async ({
 
 for (const javaScriptEnabled of [false, true]) {
   test('private lists, validation and archive recovery with JavaScript ' + javaScriptEnabled, async ({ browser, page }) => {
+    const household = await homeHousehold();
     const { origin } = new URL(test.info().project.use.baseURL!);
     const title = 'Synthetic gift list ' + Date.now();
     const description = 'Synthetic hidden gift details ' + Date.now();
@@ -119,7 +126,7 @@ for (const javaScriptEnabled of [false, true]) {
     const childContext = await browser.newContext();
     try {
       const parent = await parentContext.newPage();
-      await signIn(parent, 'parent@example.test', 'synthetic-parent-password');
+      await signIn(parent, household.members['Sample Parent']);
       await parent.goto('/lists');
       const create = parent.getByRole('form', { name: 'Create a family list' });
       await expect(create.getByLabel('Share with family')).not.toBeChecked();
@@ -137,7 +144,7 @@ for (const javaScriptEnabled of [false, true]) {
       const url = new URL(parent.url());
       url.search = '';
       const child = await childContext.newPage();
-      await signIn(child, 'kid@example.test', 'synthetic-kid-password');
+      await signIn(child, household.members['Sample Kid']);
       const directory = await child.request.get('/lists');
       expect(directory.status()).toBe(200);
       expect(directory.headers()['cache-control']).toBe('no-store');
@@ -209,7 +216,8 @@ for (const javaScriptEnabled of [false, true]) {
 }
 
 test('a rejected item draft cannot overwrite another session’s item edit', async ({ page, browser }) => {
-  await signIn(page, 'parent@example.test', 'synthetic-parent-password');
+  const household = await homeHousehold();
+  await signIn(page, household.members['Sample Parent']);
   await page.goto('/lists');
   const create = page.getByRole('form', { name: 'Create a family list' });
   const title = 'Synthetic item conflict ' + Date.now();
@@ -224,7 +232,7 @@ test('a rejected item draft cannot overwrite another session’s item edit', asy
   const otherContext = await browser.newContext();
   try {
     const other = await otherContext.newPage();
-    await signIn(other, 'parent@example.test', 'synthetic-parent-password');
+    await signIn(other, household.members['Sample Parent']);
     const session = async (view: Page) => (await view.context().cookies()).find(cookie => cookie.name === 'better-auth.session_token')?.value;
     expect(Boolean(await session(page)) && Boolean(await session(other)) && await session(page) !== await session(other)).toBe(true);
     await other.goto(page.url());
@@ -249,7 +257,8 @@ test('a rejected item draft cannot overwrite another session’s item edit', asy
 });
 
 test('early edits and open panels survive checklist detail hydration', async ({ page, browser }) => {
-  await signIn(page, 'parent@example.test', 'synthetic-parent-password');
+  const household = await homeHousehold();
+  await signIn(page, household.members['Sample Parent']);
   await page.goto('/lists');
   const create = page.getByRole('form', { name: 'Create a family list' });
   const title = 'Synthetic early edit ' + Date.now();

@@ -16,10 +16,9 @@ export const ISOLATION_MARKER = '// e2e-isolation: fresh-households';
 export const LEGACY_SHARED_SPECS = [
   'bulk-groceries.spec.ts', 'calendar-import.spec.ts', 'calendar.spec.ts', 'checklist-event-prep.spec.ts', 'checklist-templates.spec.ts',
   'dashboard-calendar.spec.ts',
-  'family-checklists.spec.ts', 'family-readiness.spec.ts',
+  'family-readiness.spec.ts',
   'household-invitations.spec.ts',
-  'onboarding.spec.ts', 'recovery.spec.ts',
-  'smoke.spec.ts'
+  'onboarding.spec.ts'
 ];
 
 const seededEmail = /['"`][\w.+-]+@example\.test['"`]/;
