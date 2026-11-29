@@ -1,10 +1,15 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
+import { freshHousehold, type SeededMember } from './support/households';
 
-async function signIn(page: Page, email = 'parent@example.test', password = 'synthetic-parent-password', heading = 'Hello, Sample Parent') {
+/** A parent and a child, so meals, shared dinners and groceries start empty in every test. */
+const mealHousehold = () => freshHousehold({ name: 'Meal household', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
+
+async function signIn(page: Page, member: SeededMember, heading = `Hello, ${member.name}`) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: heading })).toBeVisible();
 }
@@ -44,12 +49,13 @@ async function addMeal(page: Page, date: string, title: string, ingredients: str
 }
 
 test('a parent sees the next seven dinners, today’s details and direct plan links', async ({ page }, testInfo) => {
+  const household = await mealHousehold();
   const stamp = Date.now();
   const todayTitle = `Dashboard today dinner ${stamp}`;
   const tomorrowTitle = `Dashboard tomorrow dinner ${stamp}`;
   const note = `Dashboard private note ${stamp}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page);
+  await signIn(page, household.members['Sample Parent']);
   const display = await page.request.get('/display/data');
   expect(display.status()).toBe(200);
   const today = (await display.json()).today as string;
@@ -83,11 +89,12 @@ test('a parent sees the next seven dinners, today’s details and direct plan li
 });
 
 test('a child sees only shared dinners in a read-only week', async ({ page, browser }, testInfo) => {
+  const household = await mealHousehold();
   const stamp = Date.now();
   const sharedTitle = `Shared child dinner ${stamp}`;
   const privateTitle = `Private child dinner ${stamp}`;
   const note = `Child private note ${stamp}`;
-  await signIn(page);
+  await signIn(page, household.members['Sample Parent']);
   const display = await page.request.get('/display/data');
   const today = (await display.json()).today as string;
   await addMeal(page, today, sharedTitle, '1 shared child apple', { shared: true });
@@ -96,7 +103,7 @@ test('a child sees only shared dinners in a read-only week', async ({ page, brow
   const childContext = await browser.newContext({ viewport: { width: 375, height: 812 } });
   try {
     const child = await childContext.newPage();
-    await signIn(child, 'kid@example.test', 'synthetic-kid-password', "Sample Kid's My Day");
+    await signIn(child, household.members['Sample Kid'], "Sample Kid's My Day");
     const family = child.getByRole('region', { name: 'Family dinners' });
     await expect(family).toContainText(sharedTitle);
     await expect(family).not.toContainText(privateTitle);
@@ -113,13 +120,14 @@ test('a child sees only shared dinners in a read-only week', async ({ page, brow
 });
 
 test('anonymous users are redirected and a parent completes plan, repeat, shop and bought flow', async ({ page }) => {
+  const household = await mealHousehold();
   const stamp = Date.now();
   const firstTitle = `Journey first dinner ${stamp}`;
   const secondTitle = `Journey second dinner ${stamp}`;
   const copyTitle = `Journey copy dinner ${stamp}`;
   const anonymous = await page.request.get('/dashboard', { maxRedirects: 0 });
   expect(anonymous.status()).toBe(303);
-  await signIn(page);
+  await signIn(page, household.members['Sample Parent']);
   const display = await page.request.get('/display/data');
   const today = (await display.json()).today as string;
   const start = nextSunday(today);

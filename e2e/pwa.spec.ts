@@ -1,4 +1,6 @@
+// e2e-isolation: fresh-households
 import { expect, test } from '@playwright/test';
+import { freshHousehold } from './support/households';
 
 type ManifestIcon = { src: string; type: string };
 
@@ -39,6 +41,7 @@ test('manifest and every declared icon are served with installable metadata', as
 });
 
 test('the installed start URL requires sign-in and then launches authenticated household data', async ({ page, request }) => {
+  const parent = (await freshHousehold({ members: [{ name: 'Sample Parent', role: 'parent' }] })).members['Sample Parent'];
   const manifest = await (await request.get('/manifest.webmanifest')).json() as { start_url: string };
   const signedOut = await request.get(manifest.start_url, { maxRedirects: 0 });
   expect(signedOut.status()).toBe(303);
@@ -48,8 +51,8 @@ test('the installed start URL requires sign-in and then launches authenticated h
   await expect(page).toHaveURL(/\/sign-in$/);
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(parent.email);
+  await page.getByLabel('Password').fill(parent.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('Parent dashboard')).toBeVisible({ timeout: 5000 });
 
