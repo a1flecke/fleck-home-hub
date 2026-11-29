@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createAuth, migrate, authorizeRequest, parentAction } from '../src/lib/server/identity';
 import { createInvitation, listHouseholdAccess, redeemInvitation } from '../src/lib/server/invitations';
-import { MemberDisableError, activeMembership, disableMember, primaryActiveMembership } from '../src/lib/server/household-access';
+import { MemberDisableError, activeMembership, disableMember, memberDisableSlots, primaryActiveMembership } from '../src/lib/server/household-access';
 import { addGrocery, changeGrocery, confirmMealIngredients, listGroceries, removeGrocery, reviewMealIngredients } from '../src/lib/server/groceries';
 import { familyIngredientKey } from '../src/lib/grocery/handoff';
 import { changeChore, createChore } from '../src/lib/server/chores';
@@ -570,22 +570,26 @@ describe('migration and recovery', () => {
     expect(restored.pragma('integrity_check', { simple: true })).toBe('ok');
   }, 15000);
 
-  it('caps concurrent disableMember workers and releases slots once in-flight work finishes', async () => {
+  it('runs at most two disableMember workers at once and queues the next disable instead of refusing it', async () => {
     const f = await fixture();
     const blocker = new Database(f.path, { fileMustExist: true }); dbs.push(blocker);
     blocker.pragma('foreign_keys = ON');
     blocker.exec('BEGIN IMMEDIATE');
     let first: Promise<{ changed: boolean }> | undefined;
     let second: Promise<{ changed: boolean }> | undefined;
+    let third: Promise<{ changed: boolean }> | undefined;
     try {
       first = disableMember(f.db, config, f.parentA, 'house-a', f.kid);
       second = disableMember(f.db, config, f.parentA, 'house-a', f.kid2);
-      await expect(disableMember(f.db, config, f.parentA, 'house-a', f.parentB)).rejects.toThrow('Too many member disable attempts');
+      // Two workers hold the slots while the writer is blocked; a third disable waits for one.
+      third = disableMember(f.db, config, f.parentA, 'house-a', f.parentB);
+      expect(memberDisableSlots.state()).toEqual({ active: 2, waiting: 1 });
     } finally {
       blocker.exec('ROLLBACK');
     }
     await expect(first).resolves.toEqual({ changed: true });
     await expect(second).resolves.toEqual({ changed: true });
-    await expect(disableMember(f.db, config, f.parentA, 'house-a', f.parentB)).resolves.toEqual({ changed: true });
+    await expect(third).resolves.toEqual({ changed: true });
+    expect(memberDisableSlots.state()).toEqual({ active: 0, waiting: 0 });
   }, 15000);
 });

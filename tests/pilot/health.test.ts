@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createServer as createHttp, type IncomingMessage, type Server } from 'node:http';
 import { createServer as createNet } from 'node:net';
-import { mkdtempSync, rmSync, writeFileSync, chmodSync } from 'node:fs';
+import { accessSync, chmodSync, constants as fsConstants, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { execFile } from 'node:child_process';
@@ -10,6 +10,17 @@ import { promisify } from 'node:util';
 const execFileAsync = promisify(execFile);
 import Database from 'better-sqlite3';
 import { diagnose, EXIT_CODES } from '../../scripts/pilot/health';
+
+/**
+ * Whether this process can still read `path` after chmod 000. Only root can, so the "unreadable file"
+ * case cannot be set up there (as in a root container); everywhere else the assertions run.
+ */
+function readableDespiteMode000(path: string): boolean {
+  try { accessSync(path, fsConstants.R_OK); } catch { return false; }
+  // A readable mode-000 file is only acceptable for root; anything else is a real failure.
+  expect(process.getuid?.(), 'a mode-000 file is readable only by root').toBe(0);
+  return true;
+}
 
 const SECRET = 'synthetic-health-secret-value-0123456789-SENTINEL';
 let dir = '';
@@ -191,6 +202,7 @@ describe('command line', () => {
     const unreadable = join(dir, 'secret-mode-zero.conf');
     writeFileSync(unreadable, `AUTH_SECRET=${SECRET}\n`, { mode: 0o000 });
     chmodSync(unreadable, 0o000);
+    if (readableDespiteMode000(unreadable)) return;
     const denied = await run(['--config-file', unreadable]);
     expect(denied.status).toBe(EXIT_CODES.CONFIG_INVALID);
     expect(denied.stdout).toContain('CONFIG_INVALID');

@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3';
 import { Worker } from 'node:worker_threads';
 import workerSource from './member-disable-worker.js?raw';
+import { createSlotLimiter } from './slot-limiter';
 
 export type HouseholdRole = 'parent' | 'kid';
 export type HouseholdMember = { id: string; name: string; role: HouseholdRole; disabledAt: number | null; disabledByName: string | null };
@@ -9,7 +10,12 @@ export class MemberDisableError extends Error {
   constructor(readonly code: 'not-authorized' | 'self' | 'unavailable' | 'last-parent') { super(code); }
 }
 
-let activeDisables = 0;
+/**
+ * At most two disable workers run at once. A disable over that limit waits for a slot rather than
+ * failing, so parents acting at the same moment (in any household) are served in turn; it is
+ * refused only after 10 s, or when 20 are already waiting.
+ */
+export const memberDisableSlots = createSlotLimiter(2, { waitMs: 10_000, maxWaiting: 20 });
 
 /** The caller's active membership in one household, or null. A valid session alone never authorizes. */
 export function activeMembership(db: Database.Database, userId: string, householdId: string) {
@@ -35,8 +41,9 @@ export function listMembers(db: Database.Database, actorId: string, householdId:
  */
 export async function disableMember(db: Database.Database, config: { secret: string; origin: string }, actorId: string, householdId: string, targetId: string): Promise<{ changed: boolean }> {
   if (db.memory || db.inTransaction) throw new Error('Member disabling requires a file-backed database outside an open transaction');
-  if (activeDisables >= 2) throw new Error('Too many member disable attempts');
-  activeDisables++;
+  // Take a free slot synchronously, so an uncontended disable starts its worker in this call; only
+  // a disable over the limit waits for one.
+  const release = memberDisableSlots.tryAcquire() ?? await memberDisableSlots.acquire();
   try {
     return await new Promise((resolve, reject) => {
       const worker = new Worker(workerSource, {
@@ -58,6 +65,6 @@ export async function disableMember(db: Database.Database, config: { secret: str
       });
     });
   } finally {
-    activeDisables--;
+    release();
   }
 }
