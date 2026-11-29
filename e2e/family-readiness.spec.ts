@@ -1,9 +1,12 @@
+// e2e-isolation: fresh-households
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { addCalendarDays } from '../src/lib/calendar/dates';
 import { localDate } from '../src/lib/chores/recurrence';
 import { settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { signInAs, tripHousehold } from './support/trip';
+import type { SeededHousehold } from './support/households';
 
 const origin = 'http://127.0.0.1:4173';
 const phone = { width: 375, height: 812 };
@@ -18,12 +21,10 @@ const readySection = (page: Page) => page.getByRole('region', { name: 'Getting r
 const session = async (page: Page) => (await page.context().cookies()).find(cookie => cookie.name.endsWith('session_token'))?.value;
 const fields = (form: Locator) => form.evaluate(element => Object.fromEntries(new FormData(element as HTMLFormElement)) as Record<string, string>);
 
-async function signIn(page: Page, key: string) {
-  const user = `prep-${key}`;
-  const response = await page.request.post('/api/auth/sign-in/email', {
-    headers: { origin }, data: { email: `${user}@example.test`, password: `synthetic-${user}-password` }
-  });
-  expect(response.status()).toBe(200);
+const people = { parent: 'Trip Parent', peer: 'Trip Co-parent', alex: 'Alex', riley: 'Riley' } as const;
+
+async function signIn(page: Page, household: SeededHousehold, key: keyof typeof people) {
+  await signInAs(page, household.members[people[key]]);
   expect(await session(page)).toBeTruthy();
 }
 
@@ -99,6 +100,7 @@ async function markReady(page: Page, name: string, count: number) {
 }
 
 test('a family uses a template, shares trip responsibilities, and gets ready on independently signed-in phones', async ({ browser }, testInfo) => {
+  const household = await tripHousehold();
   const contexts = await Promise.all([0, 1, 2].map(() => browser.newContext({ viewport: phone })));
   const [parent, alex, riley] = await Promise.all(contexts.map(context => context.newPage()));
   const today = localDate(new Date(), 'America/Chicago');
@@ -107,7 +109,7 @@ test('a family uses a template, shares trip responsibilities, and gets ready on 
   const trip = 'Weekend cabin trip', packing = 'Cabin packing', template = 'Weekend packing template';
   const privateName = 'Private gift packing', privateItem = 'Surprise telescope wrapping';
   try {
-    await Promise.all([signIn(parent, 'parent'), signIn(alex, 'alex'), signIn(riley, 'riley')]);
+    await Promise.all([signIn(parent, household, 'parent'), signIn(alex, household, 'alex'), signIn(riley, household, 'riley')]);
     expect(new Set(await Promise.all([parent, alex, riley].map(session))).size).toBe(3);
     await createEvent(parent, trip, date);
     await createList(parent, template, names);
@@ -214,10 +216,11 @@ test('a family uses a template, shares trip responsibilities, and gets ready on 
 });
 
 test('native assignment restores the entered name and selected owner and keeps the filter through correction', async ({ browser }) => {
+  const household = await tripHousehold();
   const context = await browser.newContext({ javaScriptEnabled: false, viewport: phone });
   try {
     const page = await context.newPage();
-    await signIn(page, 'peer');
+    await signIn(page, household, 'peer');
     await createList(page, 'Native assignment ' + randomUUID().slice(0, 6), ['Pack the blanket']);
     await filters(page).getByRole('link', { name: 'Still to do', exact: true }).click();
     await settle(page);
@@ -244,10 +247,11 @@ test('native assignment restores the entered name and selected owner and keeps t
 });
 
 test('early ownership and text edits survive hydration and a rejected draft keeps its version across two parent sessions', async ({ browser, page }) => {
+  const household = await tripHousehold();
   const peerContext = await browser.newContext({ viewport: phone });
   try {
     const peer = await peerContext.newPage();
-    await Promise.all([signIn(page, 'parent'), signIn(peer, 'peer')]);
+    await Promise.all([signIn(page, household, 'parent'), signIn(peer, household, 'peer')]);
     expect(await session(page)).not.toBe(await session(peer));
     const original = 'Check the day bag', earlyName = 'Check the picnic day bag';
     const list = await createList(page, 'Early ownership ' + randomUUID().slice(0, 6), [original]);
