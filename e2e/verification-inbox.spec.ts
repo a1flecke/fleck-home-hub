@@ -1,20 +1,39 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { freshHousehold, signInAs, type SeededHousehold, type SeededMember } from './support/households';
 
 const origin = 'http://127.0.0.1:4173';
+const pad = (value: number) => String(value).padStart(2, '0');
 
-async function signIn(page: Page, email: string, password: string, heading: string) {
+/**
+ * Two parents and three children: Verification Kid has 15 submissions over three days, Verification
+ * Sibling 10 over two later days, and Verification Empty none.
+ */
+function verificationHousehold(): Promise<SeededHousehold> {
+  return freshHousehold({
+    name: 'Verification household',
+    members: [{ name: 'Verify Parent', role: 'parent' }, { name: 'Verify Parent Two', role: 'parent' }, { name: 'Verification Kid', role: 'kid' }, { name: 'Verification Sibling', role: 'kid' }, { name: 'Verification Empty', role: 'kid' }],
+    chores: [
+      ...Array.from({ length: 15 }, (_, offset) => offset + 1).map(index => ({ key: `kid-${pad(index)}`, assignee: 'Verification Kid', title: `Verification kid ${pad(index)}`, dueDate: '2026-11-01', rewardCents: 200, status: 'pending_verification' as const, createdAt: new Date(Date.UTC(2026, 10, index <= 5 ? 1 : index <= 10 ? 2 : 3, 9, index)).toISOString() })),
+      ...Array.from({ length: 10 }, (_, offset) => offset + 1).map(index => ({ key: `sibling-${pad(index)}`, assignee: 'Verification Sibling', title: `Verification sibling ${pad(index)}`, dueDate: '2026-11-01', rewardCents: 100, status: 'pending_verification' as const, createdAt: new Date(Date.UTC(2026, 10, index <= 5 ? 4 : 5, 8, index)).toISOString() }))
+    ]
+  });
+}
+
+async function signIn(page: Page, member: SeededMember, heading: string) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: heading })).toBeVisible();
 }
 
 test('parent reviews grouped submissions, validates rework, and verifies once', async ({ page, browser }, testInfo) => {
+  const household = await verificationHousehold();
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, 'verify-parent@example.test', 'synthetic-verify-parent-password', 'Hello, Verify Parent');
+  await signIn(page, household.members['Verify Parent'], 'Hello, Verify Parent');
   const summary = page.getByRole('link', { name: /25 submissions are waiting for review/ });
   await expect(summary).toContainText('$40.00 in pending rewards');
   await summary.click();
@@ -74,15 +93,14 @@ test('parent reviews grouped submissions, validates rework, and verifies once', 
 
   const secondParent = await browser.newContext();
   try {
-    const login = await secondParent.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'verify-parent-two@example.test', password: 'synthetic-verify-parent-two-password' } });
-    expect(login.status()).toBe(200);
-    expect((await (await secondParent.request.get('/api/auth/get-session')).json()).user.email).toBe('verify-parent-two@example.test');
-    const competing = await secondParent.request.post('/verify?/review', { form: { id: 'verify-kid-13', action: 'verify' }, headers: { origin } });
+    await signInAs(secondParent, household.members['Verify Parent Two']);
+    expect((await (await secondParent.request.get('/api/auth/get-session')).json()).user.email).toBe(household.members['Verify Parent Two'].email);
+    const competing = await secondParent.request.post('/verify?/review', { form: { id: household.chores['kid-13'], action: 'verify' }, headers: { origin } });
     expect(competing.status()).toBe(200);
   } finally { await secondParent.close(); }
-  const stale = await page.request.post('/verify?/review', { form: { id: 'verify-kid-13', action: 'verify' }, headers: { origin }, maxRedirects: 0 });
+  const stale = await page.request.post('/verify?/review', { form: { id: household.chores['kid-13'], action: 'verify' }, headers: { origin }, maxRedirects: 0 });
   expect(stale.status()).toBe(409);
-  const forged = await page.request.post('/verify?/review', { form: { id: 'verify-kid-01', action: 'verify' }, headers: { origin: 'https://attacker.example.test' } });
+  const forged = await page.request.post('/verify?/review', { form: { id: household.chores['kid-01'], action: 'verify' }, headers: { origin: 'https://attacker.example.test' } });
   expect(forged.status()).toBe(403);
 
   await page.goto('/dashboard');
@@ -93,7 +111,7 @@ test('parent reviews grouped submissions, validates rework, and verifies once', 
   await page.screenshot({ path: testInfo.outputPath('verify-dashboard-desktop.png'), fullPage: true });
 
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await signIn(page, 'verify-kid@example.test', 'synthetic-verify-kid-password', "Verification Kid's My Day");
+  await signIn(page, household.members['Verification Kid'], "Verification Kid's My Day");
   expect((await page.request.get('/verify', { maxRedirects: 0 })).status()).toBe(403);
   const reworked = page.getByRole('article').filter({ hasText: 'Verification kid 14' });
   await expect(reworked.getByText('Needs rework')).toBeVisible();
@@ -101,7 +119,8 @@ test('parent reviews grouped submissions, validates rework, and verifies once', 
 });
 
 test('verification queue works without JavaScript and keeps the child filter', async ({ page, browser }, testInfo) => {
-  await signIn(page, 'verify-parent@example.test', 'synthetic-verify-parent-password', 'Hello, Verify Parent');
+  const household = await verificationHousehold();
+  await signIn(page, household.members['Verify Parent'], 'Hello, Verify Parent');
   await page.goto('/verify');
   const siblingLink = await page.getByRole('link', { name: /Verification Sibling \(10\)/ }).getAttribute('href');
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
@@ -127,7 +146,8 @@ test('verification queue works without JavaScript and keeps the child filter', a
 });
 
 test('rework reason survives delayed hydration and appears in submitted data', async ({ page, browser }) => {
-  await signIn(page, 'verify-parent@example.test', 'synthetic-verify-parent-password', 'Hello, Verify Parent');
+  const household = await verificationHousehold();
+  await signIn(page, household.members['Verify Parent'], 'Hello, Verify Parent');
   await page.goto('/verify');
   const siblingLink = await page.getByRole('link', { name: /Verification Sibling/ }).getAttribute('href');
   const context = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
@@ -146,36 +166,35 @@ test('rework reason survives delayed hydration and appears in submitted data', a
     release();
     await hydrated(delayed);
     await expect(reason).toHaveValue('Dirty reason typed before hydration');
-    expect(await article.locator('form[action^="?/review"]').evaluate(element => Object.fromEntries(new FormData(element as HTMLFormElement)))).toMatchObject({ id: 'verify-sibling-09', reason: 'Dirty reason typed before hydration' });
+    expect(await article.locator('form[action^="?/review"]').evaluate(element => Object.fromEntries(new FormData(element as HTMLFormElement)))).toMatchObject({ id: household.chores['sibling-09'], reason: 'Dirty reason typed before hydration' });
   } finally { release(); await context.close(); }
 });
 
 test('verification routes reject anonymous, child, cross-household and disabled sessions', async ({ page, browser }) => {
+  const household = await verificationHousehold();
+  const elsewhere = await freshHousehold({ members: [{ name: 'Other Parent', role: 'parent' }, { name: 'Disabled Parent', role: 'parent', disabled: true }] });
   const anonymous = await page.request.get('/verify', { maxRedirects: 0 });
   expect(anonymous.status()).toBe(303);
   expect(anonymous.headers()['location']).toBe('/sign-in');
   const otherHousehold = await browser.newContext();
   try {
-    const login = await otherHousehold.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'other-parent@example.test', password: 'synthetic-other-parent-password' } });
-    expect(login.status()).toBe(200);
+    await signInAs(otherHousehold, elsewhere.members['Other Parent']);
     const ownQueue = await otherHousehold.request.get('/verify');
     expect(ownQueue.status()).toBe(200);
     expect(await ownQueue.text()).toContain('No completed chores are waiting for review.');
-    const crossHousehold = await otherHousehold.request.post('/verify?/review', { form: { id: 'verify-kid-01', action: 'verify' }, headers: { origin }, maxRedirects: 0 });
+    const crossHousehold = await otherHousehold.request.post('/verify?/review', { form: { id: household.chores['kid-01'], action: 'verify' }, headers: { origin }, maxRedirects: 0 });
     expect(crossHousehold.status()).toBe(409);
   } finally { await otherHousehold.close(); }
 
   const disabled = await browser.newContext();
   try {
-    const login = await disabled.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'disabled-expense@example.test', password: 'synthetic-disabled-expense-password' } });
-    expect(login.status()).toBe(401);
+    await signInAs(disabled, elsewhere.members['Disabled Parent']);
     expect((await disabled.request.get('/verify', { maxRedirects: 0 })).status()).toBe(303);
   } finally { await disabled.close(); }
 
   const parent = await browser.newContext();
   try {
-    const login = await parent.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'verify-parent@example.test', password: 'synthetic-verify-parent-password' } });
-    expect(login.status()).toBe(200);
+    await signInAs(parent, household.members['Verify Parent']);
     const response = await parent.request.get('/verify');
     expect(response.status()).toBe(200);
     expect(response.headers()['cache-control']).toContain('no-store');

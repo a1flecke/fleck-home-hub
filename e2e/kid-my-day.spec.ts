@@ -1,16 +1,43 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
+import { freshHousehold, type SeededHousehold, type SeededMember } from './support/households';
 
-async function signIn(page: Page, email: string, password: string, heading: string) {
+// My Day buckets chores by the household's calendar day.
+const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+const offset = (days: number) => new Date(Date.parse(today + 'T00:00:00Z') + days * 86_400_000).toISOString().slice(0, 10);
+
+/** Day Kid has work in every My Day section; Day Sibling owns a chore and a payment Day Kid must not see. */
+function dayHousehold(): Promise<SeededHousehold> {
+  const kid = 'Day Kid';
+  return freshHousehold({
+    name: 'Day household',
+    members: [{ name: 'Day Parent', role: 'parent' }, { name: kid, role: 'kid' }, { name: 'Day Sibling', role: 'kid' }, { name: 'Day Empty Kid', role: 'kid' }],
+    chores: [
+      ...[1, 2, 3].map(index => ({ key: `today-${index}`, assignee: kid, title: `Day today ${index}`, dueDate: today, rewardCents: 200 })),
+      ...[1, 2].map(index => ({ key: `overdue-${index}`, assignee: kid, title: `Day overdue ${index}`, dueDate: offset(-index - 1), rewardCents: 100 })),
+      { key: 'rework', assignee: kid, title: 'Day rework one', dueDate: offset(-1), rewardCents: 200, status: 'needs_rework' as const, reworkReason: 'Please put the books back neatly' },
+      ...[1, 2].map(index => ({ key: `pending-${index}`, assignee: kid, title: `Day pending ${index}`, dueDate: offset(-1), rewardCents: 150, status: 'pending_verification' as const })),
+      { key: 'upcoming', assignee: kid, title: 'Day upcoming one', dueDate: offset(2), rewardCents: 200 },
+      { key: 'later', assignee: kid, title: 'Day later one', dueDate: offset(60), rewardCents: 200 },
+      ...[1, 2].map(index => ({ key: `verified-${index}`, assignee: kid, title: `Day verified ${index}`, dueDate: offset(-2), rewardCents: 250, status: 'verified' as const })),
+      { key: 'sibling-secret', assignee: 'Day Sibling', title: 'Day sibling secret chore', dueDate: offset(-1), rewardCents: 999, status: 'verified' as const }
+    ],
+    payouts: [{ key: 'sibling', child: 'Day Sibling', actor: 'Day Parent', amountCents: 500, paidDate: offset(-1), note: 'Day sibling secret payment' }]
+  });
+}
+
+async function signIn(page: Page, member: SeededMember, heading: string) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: heading })).toBeVisible();
 }
 
 test('kid sees a friendly daily plan, large completion actions, and separated money', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, 'day-kid@example.test', 'synthetic-day-kid-password', "Day Kid's My Day");
+  const household = await dayHousehold();
+  await signIn(page, household.members['Day Kid'], "Day Kid's My Day");
   await expect(page.getByText('Your day', { exact: true })).toBeVisible();
   for (const heading of ['To do today', 'Needs rework', 'Overdue', 'Awaiting approval', 'Coming up soon', 'Later', 'Recently completed', 'Coming up']) {
     await expect(page.getByRole('heading', { name: heading, exact: true })).toBeVisible();
@@ -46,7 +73,8 @@ test('kid sees a friendly daily plan, large completion actions, and separated mo
 
 test('kid completion works without JavaScript', async ({ page, browser }, testInfo) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, 'day-kid@example.test', 'synthetic-day-kid-password', "Day Kid's My Day");
+  const household = await dayHousehold();
+  await signIn(page, household.members['Day Kid'], "Day Kid's My Day");
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   try {
     const native = await context.newPage();
@@ -61,7 +89,8 @@ test('kid completion works without JavaScript', async ({ page, browser }, testIn
 });
 
 test('empty kid day is calm and clear', async ({ page }) => {
-  await signIn(page, 'day-empty-kid@example.test', 'synthetic-day-empty-kid-password', "Day Empty Kid's My Day");
+  const household = await dayHousehold();
+  await signIn(page, household.members['Day Empty Kid'], "Day Empty Kid's My Day");
   await expect(page.getByRole('heading', { name: 'To do today', exact: true })).toBeVisible();
   await expect(page.getByText('No chores yet. Enjoy your day!')).toBeVisible();
   await expect(page.getByRole('article', { name: 'Earnings for Day Empty Kid' }).getByText('Verified earnings owed: $0.00')).toBeVisible();

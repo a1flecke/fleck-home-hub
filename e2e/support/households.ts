@@ -10,8 +10,8 @@ type FreshHouseholdInput = {
   name?: string;
   /** `existing` adds a member from an earlier freshHousehold() call, for a person in several households. */
   members: { name: string; role: 'parent' | 'kid'; disabled?: boolean; existing?: SeededMember }[];
-  /** `createdAt` (ISO) fixes a chore's created and updated time, for lists ordered by recency. */
-  chores?: { key: string; assignee: string; title: string; description?: string; dueDate: string; rewardCents?: number | null; status?: 'todo' | 'pending_verification' | 'needs_rework' | 'verified'; createdAt?: string }[];
+  /** `createdAt` (ISO) fixes a chore's created and updated time (and submission time, when waiting for review). */
+  chores?: { key: string; assignee: string; title: string; description?: string; dueDate: string; rewardCents?: number | null; status?: 'todo' | 'pending_verification' | 'needs_rework' | 'verified'; createdAt?: string; reworkReason?: string }[];
   /** Payments recorded to a child: `child` and `actor` are member names. Ids come back in `payouts`. */
   payouts?: { key: string; child: string; actor: string; amountCents: number; paidDate: string; note?: string; createdAt?: string }[];
   /** Corrections of earlier payouts, by payout key. */
