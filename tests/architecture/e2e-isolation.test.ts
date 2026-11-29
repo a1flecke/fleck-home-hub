@@ -14,8 +14,7 @@ export const ISOLATION_MARKER = '// e2e-isolation: fresh-households';
 
 /** Specs still built on shared seeded households. Remove an entry when its spec is migrated. */
 export const LEGACY_SHARED_SPECS = [
-  'bulk-groceries.spec.ts', 'calendar-import.spec.ts', 'calendar.spec.ts', 'checklist-event-prep.spec.ts', 'checklist-templates.spec.ts',
-  'dashboard-calendar.spec.ts',
+  'bulk-groceries.spec.ts', 'checklist-event-prep.spec.ts', 'checklist-templates.spec.ts',
   'family-readiness.spec.ts',
   'household-invitations.spec.ts',
   'onboarding.spec.ts'

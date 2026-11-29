@@ -8,6 +8,8 @@ const seedOrigin = 'http://127.0.0.1:4175';
 
 type FreshHouseholdInput = {
   name?: string;
+  /** IANA time zone for the household (default: the app default, America/Chicago). */
+  timezone?: string;
   /** `existing` adds a member from an earlier freshHousehold() call, for a person in several households. */
   members: { name: string; role: 'parent' | 'kid'; disabled?: boolean; existing?: SeededMember }[];
   /** `createdAt` (ISO) fixes a chore's created and updated time (and submission time, when waiting for review). */

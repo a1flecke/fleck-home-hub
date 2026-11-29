@@ -1,13 +1,18 @@
+// e2e-isolation: fresh-households
 import { expect, test, type BrowserContext, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { freshHousehold, type SeededMember } from './support/households';
+
+/** A parent and a child, so every test starts with an empty calendar and inbox. */
+const homeHousehold = () => freshHousehold({ name: 'Sample household', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
 
 const ORIGIN = 'http://127.0.0.1:4173';
 
-async function signInApi(context: BrowserContext, email: string, password: string): Promise<string> {
+async function signInApi(context: BrowserContext, member: SeededMember): Promise<string> {
   const response = await context.request.post(`${ORIGIN}/api/auth/sign-in/email`, {
     headers: { origin: ORIGIN },
-    data: { email, password }
+    data: { email: member.email, password: member.password }
   });
   expect(response.status()).toBe(200);
   const cookies = await context.cookies(ORIGIN);
@@ -35,6 +40,7 @@ function vevent(lines: string[]): string {
 }
 
 test('parent imports a .ics file on mobile, edits details, and events stay private off the display while child is read-only', async ({ browser }, testInfo) => {
+  const household = await homeHousehold();
   const index = testInfo.repeatEachIndex;
   const holidayTitle = `Synthetic Fall Break ${index}`;
   const editedHoliday = `Synthetic Fall Break Edited ${index}`;
@@ -72,8 +78,8 @@ test('parent imports a .ics file on mobile, edits details, and events stay priva
   const parentContext = await browser.newContext({ viewport: { width: 375, height: 812 } });
   const kidContext = await browser.newContext({ viewport: { width: 375, height: 812 } });
   try {
-    await signInApi(parentContext, 'parent@example.test', 'synthetic-parent-password');
-    await signInApi(kidContext, 'kid@example.test', 'synthetic-kid-password');
+    await signInApi(parentContext, household.members['Sample Parent']);
+    await signInApi(kidContext, household.members['Sample Kid']);
 
     const page = await parentContext.newPage();
     await page.goto(`/calendar?date=${holidayDate}&view=week`);
@@ -141,6 +147,7 @@ test('parent imports a .ics file on mobile, edits details, and events stay priva
 });
 
 test('calendar import paste, validation recovery, and confirmation work without JavaScript', async ({ browser }, testInfo) => {
+  const household = await homeHousehold();
   const index = testInfo.repeatEachIndex;
   const title = `Synthetic No-JS Recital ${index}`;
   const date = `2098-05-0${4 + (index % 3)}`;
@@ -157,7 +164,7 @@ test('calendar import paste, validation recovery, and confirmation work without 
   const authContext = await browser.newContext();
   let noJsContext: BrowserContext | undefined;
   try {
-    await signInApi(authContext, 'parent@example.test', 'synthetic-parent-password');
+    await signInApi(authContext, household.members['Sample Parent']);
     noJsContext = await browser.newContext({
       javaScriptEnabled: false,
       storageState: await authContext.storageState(),
@@ -202,6 +209,7 @@ test('calendar import paste, validation recovery, and confirmation work without 
 });
 
 test('pre-hydration edits, active selection, checkboxes, and open disclosures survive delayed hydration on import review', async ({ browser }, testInfo) => {
+  const household = await homeHousehold();
   const index = testInfo.repeatEachIndex;
   const originalTitle = `Hydration Import ${index}`;
   const replacedTitle = `Hydration Replaced ${index}`;
@@ -222,7 +230,7 @@ test('pre-hydration edits, active selection, checkboxes, and open disclosures su
   const gate = new Promise<void>(resolve => { release = resolve; });
   const requested = new Promise<void>(resolve => { blocked = resolve; });
   try {
-    await signInApi(context, 'parent@example.test', 'synthetic-parent-password');
+    await signInApi(context, household.members['Sample Parent']);
     const page = await context.newPage();
     await page.goto(`/calendar/import?date=${date}&view=day`);
     await hydrated(page);
@@ -285,6 +293,7 @@ test('pre-hydration edits, active selection, checkboxes, and open disclosures su
 });
 
 test('two independent parent sessions detect concurrent duplicate imports and preserve edits for resolution', async ({ browser }, testInfo) => {
+  const household = await homeHousehold();
   const index = testInfo.repeatEachIndex;
   const title = `Concurrent Swim Meet ${index}`;
   const date = `2098-06-1${0 + (index % 5)}`;
@@ -300,8 +309,8 @@ test('two independent parent sessions detect concurrent duplicate imports and pr
   const contextA = await browser.newContext({ viewport: { width: 375, height: 812 } });
   const contextB = await browser.newContext({ viewport: { width: 375, height: 812 } });
   try {
-    const tokenA = await signInApi(contextA, 'parent@example.test', 'synthetic-parent-password');
-    const tokenB = await signInApi(contextB, 'parent@example.test', 'synthetic-parent-password');
+    const tokenA = await signInApi(contextA, household.members['Sample Parent']);
+    const tokenB = await signInApi(contextB, household.members['Sample Parent']);
     expect(tokenA).not.toBe(tokenB);
 
     const pageA = await contextA.newPage();

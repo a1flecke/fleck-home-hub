@@ -29,7 +29,8 @@ type ReversalInput = { payout: string; actor: string; reason: string; createdAt?
  * uses 0 = Sunday. `occurrences` are keys of chores already generated from it, each on its due date.
  */
 type SeriesInput = { key: string; creator: string; assignee: string; title: string; description?: string; rewardCents?: number | null; startDate: string; weekdays: number[]; state?: 'active' | 'paused' | 'ended'; occurrences?: string[] };
-type HouseholdInput = { name?: string; members: MemberInput[]; chores?: ChoreInput[]; payouts?: PayoutInput[]; reversals?: ReversalInput[]; series?: SeriesInput[] };
+/** `timezone` (IANA name) sets the household's time zone; the app default applies when omitted. */
+type HouseholdInput = { name?: string; timezone?: string; members: MemberInput[]; chores?: ChoreInput[]; payouts?: PayoutInput[]; reversals?: ReversalInput[]; series?: SeriesInput[] };
 export type SeededMember = { id: string; name: string; role: 'parent' | 'kid'; email: string; password: string; disabled: boolean };
 export type SeededHousehold = { id: string; name: string; members: Record<string, SeededMember>; chores: Record<string, string>; payouts: Record<string, string>; series: Record<string, string> };
 
@@ -50,6 +51,9 @@ async function readJson(request: IncomingMessage): Promise<unknown> {
 function validate(value: unknown): HouseholdInput {
   const input = value as HouseholdInput;
   if (!input || !Array.isArray(input.members) || !input.members.length || input.members.length > 20) throw new Error('members must list 1-20 members');
+  if (input.timezone !== undefined) {
+    try { new Intl.DateTimeFormat('en-US', { timeZone: input.timezone }); } catch { throw new Error('timezone must be an IANA time zone name'); }
+  }
   const names = new Set<string>();
   for (const member of input.members) {
     if (!member || typeof member.name !== 'string' || !member.name.trim() || member.name.length > 60 || (member.role !== 'parent' && member.role !== 'kid') || names.has(member.name)) throw new Error('each member needs a unique name and a parent or kid role');
@@ -125,6 +129,7 @@ export function startSeedServer(config: { dbPath: string }): Server {
         db.prepare('INSERT INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, \'credential\', ?, ?, ?, ?)').run(randomUUID(), member.id, member.id, hash, now, now);
       }
       db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run(householdId, name);
+      if (input.timezone) db.prepare('INSERT INTO household_settings (household_id, timezone) VALUES (?, ?)').run(householdId, input.timezone);
       const activeParent = Object.values(members).find(member => member.role === 'parent' && !member.disabled)!;
       for (const member of Object.values(members)) {
         if (member.disabled) db.prepare('INSERT INTO membership (user_id, household_id, role, disabled_at, disabled_by) VALUES (?, ?, ?, ?, ?)').run(member.id, householdId, member.role, Date.now(), activeParent.id);
