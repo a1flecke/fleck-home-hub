@@ -18,7 +18,7 @@ export const LEGACY_SHARED_SPECS = [
   'chores.spec.ts', 'dashboard-calendar.spec.ts', 'display-pairing.spec.ts', 'display.spec.ts',
   'expenses.spec.ts', 'family-checklists.spec.ts', 'family-dinners.spec.ts', 'family-readiness.spec.ts',
   'household-invitations.spec.ts', 'meal-planner.spec.ts',
-  'onboarding.spec.ts', 'payouts.spec.ts', 'plan-again.spec.ts', 'pwa.spec.ts', 'recovery.spec.ts',
+  'onboarding.spec.ts', 'plan-again.spec.ts', 'pwa.spec.ts', 'recovery.spec.ts',
   'sessions.spec.ts', 'smoke.spec.ts'
 ];
 
