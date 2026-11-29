@@ -29,8 +29,12 @@ type ReversalInput = { payout: string; actor: string; reason: string; createdAt?
  * uses 0 = Sunday. `occurrences` are keys of chores already generated from it, each on its due date.
  */
 type SeriesInput = { key: string; creator: string; assignee: string; title: string; description?: string; rewardCents?: number | null; startDate: string; weekdays: number[]; state?: 'active' | 'paused' | 'ended'; occurrences?: string[] };
-/** `timezone` (IANA name) sets the household's time zone; the app default applies when omitted. */
-type HouseholdInput = { name?: string; timezone?: string; members: MemberInput[]; chores?: ChoreInput[]; payouts?: PayoutInput[]; reversals?: ReversalInput[]; series?: SeriesInput[] };
+/**
+ * `timezone` (IANA name) sets the household's time zone; the app default applies when omitted.
+ * `failChildInvitations` makes creating a child invitation in this household fail at the database,
+ * so a journey can exercise the "could not be created" recovery path.
+ */
+type HouseholdInput = { name?: string; timezone?: string; failChildInvitations?: boolean; members: MemberInput[]; chores?: ChoreInput[]; payouts?: PayoutInput[]; reversals?: ReversalInput[]; series?: SeriesInput[] };
 export type SeededMember = { id: string; name: string; role: 'parent' | 'kid'; email: string; password: string; disabled: boolean };
 export type SeededHousehold = { id: string; name: string; members: Record<string, SeededMember>; chores: Record<string, string>; payouts: Record<string, string>; series: Record<string, string> };
 
@@ -129,6 +133,8 @@ export function startSeedServer(config: { dbPath: string }): Server {
         db.prepare('INSERT INTO account (id, accountId, providerId, userId, password, createdAt, updatedAt) VALUES (?, ?, \'credential\', ?, ?, ?, ?)').run(randomUUID(), member.id, member.id, hash, now, now);
       }
       db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run(householdId, name);
+      // The household id is a UUID generated here, so it is safe to place in the trigger's SQL.
+      if (input.failChildInvitations) db.exec(`CREATE TRIGGER reject_child_invite_${householdId.replace(/-/g, '_')} BEFORE INSERT ON household_invitation WHEN NEW.household_id = '${householdId}' AND NEW.role = 'kid' BEGIN SELECT RAISE(ABORT, 'synthetic invitation failure'); END`);
       if (input.timezone) db.prepare('INSERT INTO household_settings (household_id, timezone) VALUES (?, ?)').run(householdId, input.timezone);
       const activeParent = Object.values(members).find(member => member.role === 'parent' && !member.disabled)!;
       for (const member of Object.values(members)) {
