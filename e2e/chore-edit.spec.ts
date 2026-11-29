@@ -1,19 +1,18 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { signInAs, type SeededMember } from './support/households';
+import { day, otherHousehold, weekHousehold } from './support/chore-week';
 
 const origin = 'http://127.0.0.1:4173';
 
-async function signIn(page: Page, email = 'week-parent@example.test', password = 'synthetic-week-parent-password', heading = 'Hello, Week Parent') {
+async function signIn(page: Page, member: SeededMember, heading = `Hello, ${member.name}`) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: heading })).toBeVisible();
-}
-
-function day(page: Page, date: string) {
-  return page.getByRole('region', { name: `Chores for ${date}`, exact: true });
 }
 
 async function createChore(page: Page, title: string, dueDate: string, assignee = 'Week Kid') {
@@ -31,7 +30,8 @@ async function createChore(page: Page, title: string, dueDate: string, assignee 
 
 test('a parent corrects an unstarted chore and cancels an unwanted one without deleting history', async ({ page, browser }, testInfo) => {
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page);
+  const household = await weekHousehold();
+  await signIn(page, household.members['Week Parent']);
   const title = `Edit journey ${testInfo.repeatEachIndex}`;
   let article = await createChore(page, title, '2099-03-12');
   const choreId = await article.locator('form[aria-label^="Edit "] input[name="id"]').inputValue();
@@ -68,8 +68,7 @@ test('a parent corrects an unstarted chore and cancels an unwanted one without d
 
   const child = await browser.newContext();
   try {
-    const login = await child.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'week-kid@example.test', password: 'synthetic-week-kid-password' } });
-    expect(login.status()).toBe(200);
+    await signInAs(child, household.members['Week Kid']);
     const submit = await child.request.post('/dashboard?/transition', { form: { id: choreId, action: 'submit' }, headers: { origin } });
     expect(submit.status()).toBe(400);
     const childEdit = await child.request.post('/chores/week?/edit', { form: { id: choreId, updatedAt: 'x', title: 'Child edit', assignee: 'x', dueDate: '2099-03-12' }, headers: { origin } });
@@ -79,7 +78,8 @@ test('a parent corrects an unstarted chore and cancels an unwanted one without d
 
 for (const javaScriptEnabled of [true, false]) {
   test(`a rejected edit stays open with its details and can be corrected (JavaScript ${javaScriptEnabled ? 'on' : 'off'})`, async ({ page, browser }, testInfo) => {
-    await signIn(page);
+    const household = await weekHousehold();
+    await signIn(page, household.members['Week Parent']);
     const context = await browser.newContext({ javaScriptEnabled, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
     try {
       const board = await context.newPage();
@@ -113,7 +113,8 @@ for (const javaScriptEnabled of [true, false]) {
 }
 
 test('a stale edit from one parent cannot overwrite another parent’s newer work', async ({ page, browser }) => {
-  await signIn(page);
+  const household = await weekHousehold();
+  await signIn(page, household.members['Week Parent']);
   const title = `Stale edit base`;
   const article = await createChore(page, title, '2099-05-04');
   await article.getByText('Edit chore', { exact: true }).click();
@@ -124,8 +125,7 @@ test('a stale edit from one parent cannot overwrite another parent’s newer wor
 
   const second = await browser.newContext();
   try {
-    const login = await second.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'week-parent-two@example.test', password: 'synthetic-week-parent-two-password' } });
-    expect(login.status()).toBe(200);
+    await signInAs(second, household.members['Week Parent Two']);
     const competing = await second.request.post('/chores/week?/edit&week=2099-05-03', {
       form: { id, updatedAt, title: 'Parent two newer version', description: 'Newer description', assignee, dueDate: '2099-05-04', reward: '2.00' },
       headers: { origin }, maxRedirects: 0
@@ -142,7 +142,8 @@ test('a stale edit from one parent cannot overwrite another parent’s newer wor
 });
 
 test('recurring occurrences are managed through their schedule, not as detached one-offs', async ({ page }) => {
-  await signIn(page);
+  const household = await weekHousehold();
+  await signIn(page, household.members['Week Parent']);
   await page.goto('/chores/week?date=2099-03-09');
   const article = page.getByRole('article', { name: 'Week repeating chore for Week Kid' });
   await expect(article).toContainText('Repeating chore');
@@ -152,7 +153,8 @@ test('recurring occurrences are managed through their schedule, not as detached 
 });
 
 test('edit and cancel reject child, cross-household and cross-origin requests', async ({ page, browser }) => {
-  await signIn(page);
+  const household = await weekHousehold();
+  await signIn(page, household.members['Week Parent']);
   await page.goto('/chores/week?date=2099-04-06');
   const article = page.getByRole('article', { name: 'Week hydration chore for Week Kid' });
   await article.getByText('Edit chore', { exact: true }).click();
@@ -168,8 +170,7 @@ test('edit and cancel reject child, cross-household and cross-origin requests', 
 
   const other = await browser.newContext();
   try {
-    const login = await other.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'other-parent@example.test', password: 'synthetic-other-parent-password' } });
-    expect(login.status()).toBe(200);
+    await signInAs(other, (await otherHousehold()).members['Other Parent']);
     const cross = await other.request.post('/chores/week?/edit&week=2099-04-05', {
       form: { id, updatedAt, title: 'Cross household edit', description: '', assignee, dueDate: '2099-04-06', reward: '' }, headers: { origin }
     });
@@ -177,17 +178,18 @@ test('edit and cancel reject child, cross-household and cross-origin requests', 
   } finally { await other.close(); }
 
   const verifiedEdit = await page.request.post('/chores/week?/edit&week=2099-03-01', {
-    form: { id: 'week-verified', updatedAt: 'stale', title: 'Edit verified', description: '', assignee, dueDate: '2099-03-03', reward: '2.00' }, headers: { origin }
+    form: { id: household.chores['verified'], updatedAt: 'stale', title: 'Edit verified', description: '', assignee, dueDate: '2099-03-03', reward: '2.00' }, headers: { origin }
   });
   expect(verifiedEdit.status()).toBe(400);
-  const verifiedCancel = await page.request.post('/chores/week?/cancel&week=2099-03-01', { form: { id: 'week-verified', updatedAt: 'stale', confirm: 'yes' }, headers: { origin } });
+  const verifiedCancel = await page.request.post('/chores/week?/cancel&week=2099-03-01', { form: { id: household.chores['verified'], updatedAt: 'stale', confirm: 'yes' }, headers: { origin } });
   expect(verifiedCancel.status()).toBe(400);
   await page.goto('/chores/week?date=2099-03-02');
   await expect(page.getByRole('article', { name: 'Week verified chore for Week Sibling' })).toContainText('$2.00');
 });
 
 test('edit form edits, disclosure and active selection survive delayed hydration', async ({ page, browser }) => {
-  await signIn(page);
+  const household = await weekHousehold();
+  await signIn(page, household.members['Week Parent']);
   const context = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   let release!: () => void;
   let requested!: () => void;
@@ -222,7 +224,8 @@ test('edit form edits, disclosure and active selection survive delayed hydration
 });
 
 test('editing a chore to another week and child navigates to its new context, and jump-to-date preserves filters', async ({ page }, testInfo) => {
-  await signIn(page);
+  const household = await weekHousehold();
+  await signIn(page, household.members['Week Parent']);
   const title = `Context move chore ${testInfo.repeatEachIndex} ${Date.now()}`;
   await createChore(page, title, '2099-06-10', 'Week Kid');
 

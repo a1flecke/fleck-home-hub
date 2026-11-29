@@ -24,9 +24,14 @@ type ChoreInput = { key: string; assignee: string; title: string; description?: 
 type PayoutInput = { key: string; child: string; actor: string; amountCents: number; paidDate: string; note?: string; createdAt?: string };
 /** A correction of an earlier payout, by its key. */
 type ReversalInput = { payout: string; actor: string; reason: string; createdAt?: string };
-type HouseholdInput = { name?: string; members: MemberInput[]; chores?: ChoreInput[]; payouts?: PayoutInput[]; reversals?: ReversalInput[] };
+/**
+ * An active recurring schedule; `creator` is a parent and `assignee` a child, by name. `weekdays`
+ * uses 0 = Sunday. `occurrences` are keys of chores already generated from it, each on its due date.
+ */
+type SeriesInput = { key: string; creator: string; assignee: string; title: string; description?: string; rewardCents?: number | null; startDate: string; weekdays: number[]; occurrences?: string[] };
+type HouseholdInput = { name?: string; members: MemberInput[]; chores?: ChoreInput[]; payouts?: PayoutInput[]; reversals?: ReversalInput[]; series?: SeriesInput[] };
 export type SeededMember = { id: string; name: string; role: 'parent' | 'kid'; email: string; password: string; disabled: boolean };
-export type SeededHousehold = { id: string; name: string; members: Record<string, SeededMember>; chores: Record<string, string>; payouts: Record<string, string> };
+export type SeededHousehold = { id: string; name: string; members: Record<string, SeededMember>; chores: Record<string, string>; payouts: Record<string, string>; series: Record<string, string> };
 
 const MAX_BODY_BYTES = 64 * 1024;
 const statuses = new Set(['todo', 'pending_verification', 'needs_rework', 'verified']);
@@ -66,6 +71,15 @@ function validate(value: unknown): HouseholdInput {
   for (const reversal of input.reversals ?? []) {
     if (!reversal || !payoutKeys.has(reversal.payout) || role(reversal.actor) !== 'parent' || typeof reversal.reason !== 'string' || !reversal.reason.trim() || !instant(reversal.createdAt)) throw new Error('each reversal needs a seeded payout, a parent actor and a reason');
   }
+  const choreKeys = new Set((input.chores ?? []).map(chore => chore.key));
+  const seriesKeys = new Set<string>();
+  for (const series of input.series ?? []) {
+    if (!series || typeof series.key !== 'string' || seriesKeys.has(series.key) || role(series.creator) !== 'parent' || role(series.assignee) !== 'kid' || typeof series.title !== 'string' || !date(series.startDate)
+      || !Array.isArray(series.weekdays) || !series.weekdays.length || series.weekdays.some(day => !Number.isInteger(day) || day < 0 || day > 6) || (series.occurrences ?? []).some(key => !choreKeys.has(key))) {
+      throw new Error('each series needs a unique key, a parent creator, a child assignee, a title, a start date, weekdays 0-6 and seeded occurrence chores');
+    }
+    seriesKeys.add(series.key);
+  }
   return input;
 }
 
@@ -103,6 +117,7 @@ export function startSeedServer(config: { dbPath: string }): Server {
     }
     const chores: Record<string, string> = {};
     const payouts: Record<string, string> = {};
+    const series: Record<string, string> = {};
     db.transaction(() => {
       const now = new Date().toISOString();
       for (const { member, hash } of accounts) {
@@ -137,8 +152,18 @@ export function startSeedServer(config: { dbPath: string }): Server {
         db.prepare('INSERT INTO payout_reversal (id, payout_id, actor_id, reason, created_at) VALUES (?, ?, ?, ?, ?)')
           .run(randomUUID(), payouts[reversal.payout], members[reversal.actor].id, reversal.reason, reversal.createdAt ?? now);
       }
+      for (const schedule of input.series ?? []) {
+        const id = `fresh-series-${randomUUID()}`;
+        db.prepare("INSERT INTO recurring_series (id, household_id, creator_id, assignee_id, title, description, reward_cents, start_date, weekdays, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)")
+          .run(id, householdId, members[schedule.creator].id, members[schedule.assignee].id, schedule.title, schedule.description ?? null, schedule.rewardCents ?? null, schedule.startDate, JSON.stringify([...schedule.weekdays].sort()), now, now);
+        for (const key of schedule.occurrences ?? []) {
+          const chore = input.chores!.find(candidate => candidate.key === key)!;
+          db.prepare('INSERT INTO recurring_occurrence (series_id, household_id, scheduled_date, chore_id) VALUES (?, ?, ?, ?)').run(id, householdId, chore.dueDate, chores[key]);
+        }
+        series[schedule.key] = id;
+      }
     }).immediate();
-    return { id: householdId, name, members, chores, payouts };
+    return { id: householdId, name, members, chores, payouts, series };
   }
 
   const server = createServer((request, response) => {
