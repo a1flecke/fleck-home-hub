@@ -19,7 +19,7 @@ export const LEGACY_SHARED_SPECS = [
   'expenses.spec.ts', 'family-checklists.spec.ts', 'family-dinners.spec.ts', 'family-readiness.spec.ts',
   'household-invitations.spec.ts', 'meal-planner.spec.ts',
   'onboarding.spec.ts', 'payouts.spec.ts', 'plan-again.spec.ts', 'pwa.spec.ts', 'recovery.spec.ts',
-  'recurring-schedule.spec.ts', 'sessions.spec.ts', 'smoke.spec.ts'
+  'sessions.spec.ts', 'smoke.spec.ts'
 ];
 
 const seededEmail = /['"`][\w.+-]+@example\.test['"`]/;
