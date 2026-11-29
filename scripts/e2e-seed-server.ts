@@ -25,10 +25,10 @@ type PayoutInput = { key: string; child: string; actor: string; amountCents: num
 /** A correction of an earlier payout, by its key. */
 type ReversalInput = { payout: string; actor: string; reason: string; createdAt?: string };
 /**
- * An active recurring schedule; `creator` is a parent and `assignee` a child, by name. `weekdays`
+ * A recurring schedule (active unless `state` says otherwise); `creator` is a parent and `assignee` a child, by name. `weekdays`
  * uses 0 = Sunday. `occurrences` are keys of chores already generated from it, each on its due date.
  */
-type SeriesInput = { key: string; creator: string; assignee: string; title: string; description?: string; rewardCents?: number | null; startDate: string; weekdays: number[]; occurrences?: string[] };
+type SeriesInput = { key: string; creator: string; assignee: string; title: string; description?: string; rewardCents?: number | null; startDate: string; weekdays: number[]; state?: 'active' | 'paused' | 'ended'; occurrences?: string[] };
 type HouseholdInput = { name?: string; members: MemberInput[]; chores?: ChoreInput[]; payouts?: PayoutInput[]; reversals?: ReversalInput[]; series?: SeriesInput[] };
 export type SeededMember = { id: string; name: string; role: 'parent' | 'kid'; email: string; password: string; disabled: boolean };
 export type SeededHousehold = { id: string; name: string; members: Record<string, SeededMember>; chores: Record<string, string>; payouts: Record<string, string>; series: Record<string, string> };
@@ -75,7 +75,7 @@ function validate(value: unknown): HouseholdInput {
   const seriesKeys = new Set<string>();
   for (const series of input.series ?? []) {
     if (!series || typeof series.key !== 'string' || seriesKeys.has(series.key) || role(series.creator) !== 'parent' || role(series.assignee) !== 'kid' || typeof series.title !== 'string' || !date(series.startDate)
-      || !Array.isArray(series.weekdays) || !series.weekdays.length || series.weekdays.some(day => !Number.isInteger(day) || day < 0 || day > 6) || (series.occurrences ?? []).some(key => !choreKeys.has(key))) {
+      || !Array.isArray(series.weekdays) || !series.weekdays.length || series.weekdays.some(day => !Number.isInteger(day) || day < 0 || day > 6) || (series.state !== undefined && !['active', 'paused', 'ended'].includes(series.state)) || (series.occurrences ?? []).some(key => !choreKeys.has(key))) {
       throw new Error('each series needs a unique key, a parent creator, a child assignee, a title, a start date, weekdays 0-6 and seeded occurrence chores');
     }
     seriesKeys.add(series.key);
@@ -154,8 +154,8 @@ export function startSeedServer(config: { dbPath: string }): Server {
       }
       for (const schedule of input.series ?? []) {
         const id = `fresh-series-${randomUUID()}`;
-        db.prepare("INSERT INTO recurring_series (id, household_id, creator_id, assignee_id, title, description, reward_cents, start_date, weekdays, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'active', ?, ?)")
-          .run(id, householdId, members[schedule.creator].id, members[schedule.assignee].id, schedule.title, schedule.description ?? null, schedule.rewardCents ?? null, schedule.startDate, JSON.stringify([...schedule.weekdays].sort()), now, now);
+        db.prepare("INSERT INTO recurring_series (id, household_id, creator_id, assignee_id, title, description, reward_cents, start_date, weekdays, state, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
+          .run(id, householdId, members[schedule.creator].id, members[schedule.assignee].id, schedule.title, schedule.description ?? null, schedule.rewardCents ?? null, schedule.startDate, JSON.stringify([...schedule.weekdays].sort()), schedule.state ?? 'active', now, now);
         for (const key of schedule.occurrences ?? []) {
           const chore = input.chores!.find(candidate => candidate.key === key)!;
           db.prepare('INSERT INTO recurring_occurrence (series_id, household_id, scheduled_date, chore_id) VALUES (?, ?, ?, ?)').run(id, householdId, chore.dueDate, chores[key]);
