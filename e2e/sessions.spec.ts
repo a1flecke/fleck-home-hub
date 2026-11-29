@@ -1,19 +1,23 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Browser } from '@playwright/test';
+import { freshHousehold, type SeededMember } from './support/households';
 
 const base = 'http://127.0.0.1:4173';
-async function device(browser: Browser) {
+async function device(browser: Browser, kid: SeededMember) {
   const context = await browser.newContext({ viewport: { width: 375, height: 812 } });
   const page = await context.newPage();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('session-kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-session-kid-password');
+  await page.getByLabel('Email').fill(kid.email);
+  await page.getByLabel('Password').fill(kid.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Session Kid's My Day" })).toBeVisible();
   return { context, page };
 }
 
 test('a user signs out one other device, then all others, against real sessions', async ({ browser }, testInfo) => {
-  const phone = await device(browser), laptop = await device(browser), tablet = await device(browser);
+  // A new account has no sessions, so the three devices below are exactly the ones this test signs in.
+  const kid = (await freshHousehold({ members: [{ name: 'Session Parent', role: 'parent' }, { name: 'Session Kid', role: 'kid' }] })).members['Session Kid'];
+  const phone = await device(browser, kid), laptop = await device(browser, kid), tablet = await device(browser, kid);
   try {
     await phone.page.goto('/settings/sessions');
     await expect(phone.page.getByRole('heading', { name: 'Signed-in devices' })).toBeVisible();

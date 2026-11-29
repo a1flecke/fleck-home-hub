@@ -1,10 +1,19 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { settle } from './support/navigation';
+import { freshHousehold, type SeededMember } from './support/households';
 
-async function signIn(page: Page, email = 'parent@example.test', password = 'synthetic-parent-password') {
+/** A parent and a child in one household, and an unrelated parent in another. */
+async function planHouseholds() {
+  const household = await freshHousehold({ members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
+  const elsewhere = await freshHousehold({ members: [{ name: 'Other Parent', role: 'parent' }] });
+  return { parent: household.members['Sample Parent'], kid: household.members['Sample Kid'], other: elsewhere.members['Other Parent'] };
+}
+
+async function signIn(page: Page, member: SeededMember) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
@@ -25,13 +34,14 @@ async function addMeal(page: Page, date: string, title: string, ingredients: str
 }
 
 test('a parent repeats a favorite dinner into a private, separately editable meal', async ({ page, browser }, testInfo) => {
+  const { parent, kid: sampleKid } = await planHouseholds();
   const stamp = Date.now();
   const sourceTitle = `Plan again source ${stamp}`;
   const copyTitle = `Plan again copy ${stamp}`;
   const note = `Original private note ${stamp}`;
   const recipeUrl = 'https://emeals.com/recipes/synthetic-plan-again';
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page);
+  await signIn(page, parent);
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await addMeal(page, '2099-12-06', sourceTitle, '2 cups original beans\n1 original onion', { recipeUrl, notes: note, shared: true });
 
@@ -87,7 +97,7 @@ test('a parent repeats a favorite dinner into a private, separately editable mea
   const childContext = await browser.newContext({ viewport: { width: 375, height: 812 } });
   try {
     const child = await childContext.newPage();
-    await signIn(child, 'kid@example.test', 'synthetic-kid-password');
+    await signIn(child, sampleKid);
     await expect(child.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
     await child.goto('/meals?date=2099-12-08');
     await expect(day(child, '2099-12-08').getByRole('article').filter({ hasText: copyTitle })).toHaveCount(0);
@@ -101,10 +111,11 @@ test('a parent repeats a favorite dinner into a private, separately editable mea
 });
 
 test('a previewed copy is idempotent on retry and a removed source is handled gracefully', async ({ page }, testInfo) => {
+  const { parent } = await planHouseholds();
   const stamp = Date.now();
   const sourceTitle = `Retry source ${stamp}`;
   const copyTitle = `Retry copy ${stamp}`;
-  await signIn(page);
+  await signIn(page, parent);
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await addMeal(page, '2099-12-20', sourceTitle, '1 retry squash');
   await page.goto(`/meals/again?q=${encodeURIComponent(sourceTitle)}`);
@@ -150,13 +161,14 @@ test('a previewed copy is idempotent on retry and a removed source is handled gr
 });
 
 test('planning again works without JavaScript and rejects children and cross-origin requests', async ({ page, browser }) => {
+  const { parent, kid: sampleKid, other: otherParent } = await planHouseholds();
   const stamp = Date.now();
   const sourceTitle = `Native again source ${stamp}`;
   const copyTitle = `Native again copy ${stamp}`;
   const anonymous = await page.request.get('/meals/again', { maxRedirects: 0 });
   expect(anonymous.status()).toBe(303);
   const sourceId = await (async () => {
-    await signIn(page);
+    await signIn(page, parent);
     await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
     await addMeal(page, '2099-12-27', sourceTitle, '2 native pears');
     await page.goto(`/meals/again?q=${encodeURIComponent(sourceTitle)}`);
@@ -167,7 +179,7 @@ test('planning again works without JavaScript and rejects children and cross-ori
   const kidContext = await browser.newContext();
   try {
     const kid = await kidContext.newPage();
-    await signIn(kid, 'kid@example.test', 'synthetic-kid-password');
+    await signIn(kid, sampleKid);
     await expect(kid.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
     const denied = await kid.request.get('/meals/again', { maxRedirects: 0 });
     expect(denied.status()).toBe(403);
@@ -178,7 +190,7 @@ test('planning again works without JavaScript and rejects children and cross-ori
   const otherContext = await browser.newContext();
   try {
     const other = await otherContext.newPage();
-    await signIn(other, 'other-parent@example.test', 'synthetic-other-parent-password');
+    await signIn(other, otherParent);
     await expect(other.getByRole('heading', { name: 'Hello, Other Parent' })).toBeVisible();
     await other.goto(`/meals/again?source=${sourceId}`);
     await expect(other.getByText('That meal is no longer available', { exact: false })).toBeVisible();
