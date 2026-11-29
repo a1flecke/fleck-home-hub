@@ -42,25 +42,7 @@ for (const fixture of [
   db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(created.user.id, householdId, fixture.role);
 }
 db.exec("CREATE TRIGGER reject_synthetic_child_invite BEFORE INSERT ON household_invitation WHEN NEW.household_id = 'synthetic-failure-household' AND NEW.role = 'kid' BEGIN SELECT RAISE(ABORT, 'synthetic invitation failure'); END");
-// Member-disable journeys build their own households (e2e/member-disable.spec.ts). Revoke Kid and
-// their pending chore remain for display-pairing's forged-request checks.
-const revokeKid = await auth.api.signUpEmail({ body: { name: 'Revoke Kid', email: 'revoke-kid@example.test', password: 'synthetic-revoke-kid-password' } });
-db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(revokeKid.user.id, household.id, 'kid');
 const addMembership = db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)');
-// Display-pairing journeys: a household with two parents so one can be disabled.
-const displayOne = await auth.api.signUpEmail({ body: { name: 'Display Parent One', email: 'display-one@example.test', password: 'synthetic-display-one-password' } });
-const displayTwo = await auth.api.signUpEmail({ body: { name: 'Display Parent Two', email: 'display-two@example.test', password: 'synthetic-display-two-password' } });
-db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run('synthetic-display-household', 'Display household');
-db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(displayOne.user.id, 'synthetic-display-household', 'parent');
-db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(displayTwo.user.id, 'synthetic-display-household', 'parent');
-// Multi-household display management: one parent in two households. "A ..." sorts first, so it is
-// the default; the journeys manage the second household explicitly.
-const displayMulti = await auth.api.signUpEmail({ body: { name: 'Display Multi Parent', email: 'display-multi@example.test', password: 'synthetic-display-multi-password' } });
-db.prepare('INSERT INTO household (id, name) VALUES (?, ?), (?, ?)').run('synthetic-display-first', 'A display home', 'synthetic-display-second', 'B display home');
-for (const id of ['synthetic-display-first', 'synthetic-display-second']) db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(displayMulti.user.id, id, 'parent');
-// The second household's own parent, whose primary household it is, creates its records.
-const displaySecondParent = await auth.api.signUpEmail({ body: { name: 'Display Second Parent', email: 'display-second@example.test', password: 'synthetic-display-second-password' } });
-db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(displaySecondParent.user.id, 'synthetic-display-second', 'parent');
 // Checklist readiness journeys use a dedicated household for exact dashboard summaries.
 const prepHousehold = 'synthetic-prep-household';
 db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run(prepHousehold, 'Trip preparation household');
@@ -91,8 +73,6 @@ db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run('synthetic-disa
 db.prepare('INSERT INTO membership (user_id, household_id, role, disabled_at, disabled_by) VALUES (?, ?, ?, ?, ?)').run(disabledGrocery.user.id, 'synthetic-disabled-grocery-household', 'kid', Date.now(), bootstrapParent.id);
 const disabledExpense = await auth.api.signUpEmail({ body: { name: 'Disabled Expense Parent', email: 'disabled-expense@example.test', password: 'synthetic-disabled-expense-password' } });
 db.prepare('INSERT INTO membership (user_id, household_id, role, disabled_at, disabled_by) VALUES (?, ?, ?, ?, ?)').run(disabledExpense.user.id, household.id, 'parent', Date.now(), bootstrapParent.id);
-const seededAt = new Date().toISOString();
-db.prepare("INSERT INTO chore (id, household_id, assignee_id, title, due_date, reward_cents, status, created_at, updated_at) VALUES ('revoke-pending-chore', ?, ?, 'Revocation pending chore', '2026-11-01', 250, 'pending_verification', ?, ?)").run(household.id, revokeKid.user.id, seededAt, seededAt);
 // Reuse journeys use per-test households from the seeding service (e2e/support/households.ts).
 db.close();
 // Per-test isolated households for specs that must be repeatable (e2e/support/households.ts).

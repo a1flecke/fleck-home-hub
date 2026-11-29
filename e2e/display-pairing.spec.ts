@@ -1,16 +1,34 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Browser, type BrowserContext, type Page } from '@playwright/test';
 import { pageModule } from './support/modules';
 import { hydrated, settle } from './support/navigation';
+import { freshHousehold, type SeededMember } from './support/households';
 
 const origin = 'http://127.0.0.1:4173';
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
 
-async function signedIn(browser: Browser, email: string, password: string, heading: string, viewport = { width: 1280, height: 800 }) {
+/** A parent and a child, so every journey starts with no events, displays or chores. */
+const homeHousehold = () => freshHousehold({ name: 'Display household', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
+/** An unrelated household with its own parent. */
+const awayHousehold = () => freshHousehold({ name: 'Away household', members: [{ name: 'Other Parent', role: 'parent' }] });
+/**
+ * One parent in two households. "A display home" is created first and is the one the parent is
+ * working in by default; the journeys name a household explicitly in the address instead of relying
+ * on which of the two the server would pick.
+ */
+async function twoHouseholds() {
+  const first = await freshHousehold({ name: 'A display home', members: [{ name: 'Display Multi Parent', role: 'parent' }] });
+  const multi = first.members['Display Multi Parent'];
+  const second = await freshHousehold({ name: 'B display home', members: [{ name: 'Display Second Parent', role: 'parent' }, { name: 'Display Multi Parent', role: 'parent', existing: multi }] });
+  return { first, second, multi, owner: second.members['Display Second Parent'] };
+}
+
+async function signedIn(browser: Browser, member: SeededMember, heading: string, viewport = { width: 1280, height: 800 }) {
   const context = await browser.newContext({ viewport });
   const page = await context.newPage();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: heading })).toBeVisible();
   return { context, page };
@@ -56,10 +74,11 @@ async function displayToken(context: BrowserContext) {
 }
 
 test('a parent pairs a kitchen display that shows only approved information (Journey A)', async ({ browser }, testInfo) => {
+  const home = await homeHousehold();
   const stamp = Date.now();
   const shared = `Kitchen shared event ${stamp}`;
   const hidden = `Kitchen private event ${stamp}`;
-  const parent = await signedIn(browser, 'parent@example.test', 'synthetic-parent-password', 'Hello, Sample Parent', { width: 375, height: 812 });
+  const parent = await signedIn(browser, home.members['Sample Parent'], 'Hello, Sample Parent', { width: 375, height: 812 });
   let display: Awaited<ReturnType<typeof pairDisplay>> | undefined;
   try {
     await addEvent(parent.page, hidden, { share: false, description: 'PRIVATE-PAIRED-DESCRIPTION' });
@@ -113,8 +132,9 @@ test('a parent pairs a kitchen display that shows only approved information (Jou
 });
 
 test('pairing works without JavaScript and a signed-in device is told to sign out first', async ({ browser }) => {
+  const home = await homeHousehold();
   const stamp = Date.now();
-  const parent = await signedIn(browser, 'parent@example.test', 'synthetic-parent-password', 'Hello, Sample Parent');
+  const parent = await signedIn(browser, home.members['Sample Parent'], 'Hello, Sample Parent');
   try {
     const code = await createCode(parent.page, `No script screen ${stamp}`);
     // This same device is signed in as a person, so pairing is refused and the code survives.
@@ -131,8 +151,9 @@ test('pairing works without JavaScript and a signed-in device is told to sign ou
 });
 
 test('a paired display cannot perform any ordinary household action (Journey B)', async ({ browser }) => {
+  const home = await freshHousehold({ members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Revoke Kid', role: 'kid' }], chores: [{ key: 'pending', assignee: 'Revoke Kid', title: 'Revocation pending chore', dueDate: '2026-11-01', rewardCents: 250, status: 'pending_verification' }] });
   const stamp = Date.now();
-  const parent = await signedIn(browser, 'parent@example.test', 'synthetic-parent-password', 'Hello, Sample Parent');
+  const parent = await signedIn(browser, home.members['Sample Parent'], 'Hello, Sample Parent');
   const display = await pairDisplay(browser, await createCode(parent.page, `Locked screen ${stamp}`));
   try {
     const cookie = await displayToken(display.context);
@@ -146,7 +167,7 @@ test('a paired display cannot perform any ordinary household action (Journey B)'
       expect(await response.text(), path).not.toContain(cookie.value);
     }
     const writes: [string, Record<string, string>][] = [
-      ['/dashboard?/transition', { id: 'revoke-pending-chore', action: 'verify' }],
+      ['/dashboard?/transition', { id: home.chores['pending'], action: 'verify' }],
       ['/groceries?/add', { name: `Forbidden grocery ${stamp}`, quantity: '', unit: '' }],
       ['/calendar?/saveEvent', { title: `Forbidden event ${stamp}`, date: today(), allDay: 'on' }],
       ['/display/settings?/share', { kind: 'event', id: 'x', visible: 'yes' }],
@@ -180,9 +201,10 @@ test('a paired display cannot perform any ordinary household action (Journey B)'
 });
 
 test('revoking a display sends it to the pairing-required screen and the credential stays dead (Journey C)', async ({ browser }, testInfo) => {
+  const home = await homeHousehold();
   const stamp = Date.now();
   const label = `Revocable screen ${stamp}`;
-  const parent = await signedIn(browser, 'parent@example.test', 'synthetic-parent-password', 'Hello, Sample Parent', { width: 375, height: 812 });
+  const parent = await signedIn(browser, home.members['Sample Parent'], 'Hello, Sample Parent', { width: 375, height: 812 });
   const display = await pairDisplay(browser, await createCode(parent.page, label), { viewport: { width: 375, height: 812 } });
   try {
     const cookie = await displayToken(display.context);
@@ -226,11 +248,13 @@ test('revoking a display sends it to the pairing-required screen and the credent
 });
 
 test('two households each see only their own approved records (Journey D)', async ({ browser }) => {
+  const house = await homeHousehold();
+  const away = await awayHousehold();
   const stamp = Date.now();
   const home = `Home-only event ${stamp}`;
   const other = `Other-only event ${stamp}`;
-  const parentHome = await signedIn(browser, 'parent@example.test', 'synthetic-parent-password', 'Hello, Sample Parent');
-  const parentOther = await signedIn(browser, 'other-parent@example.test', 'synthetic-other-parent-password', 'Hello, Other Parent');
+  const parentHome = await signedIn(browser, house.members['Sample Parent'], 'Hello, Sample Parent');
+  const parentOther = await signedIn(browser, away.members['Other Parent'], 'Hello, Other Parent');
   let homeDisplay: Awaited<ReturnType<typeof pairDisplay>> | undefined;
   let otherDisplay: Awaited<ReturnType<typeof pairDisplay>> | undefined;
   try {
@@ -253,10 +277,12 @@ test('two households each see only their own approved records (Journey D)', asyn
 });
 
 test('disabling the pairing parent invalidates their displays but not the other parent\'s (Journey E)', async ({ browser }) => {
+  const pair = await freshHousehold({ members: [{ name: 'Display Parent One', role: 'parent' }, { name: 'Display Parent Two', role: 'parent' }] });
+  const away = await awayHousehold();
   const stamp = Date.now();
-  const one = await signedIn(browser, 'display-one@example.test', 'synthetic-display-one-password', 'Hello, Display Parent One');
-  const two = await signedIn(browser, 'display-two@example.test', 'synthetic-display-two-password', 'Hello, Display Parent Two');
-  const bystander = await signedIn(browser, 'other-parent@example.test', 'synthetic-other-parent-password', 'Hello, Other Parent');
+  const one = await signedIn(browser, pair.members['Display Parent One'], 'Hello, Display Parent One');
+  const two = await signedIn(browser, pair.members['Display Parent Two'], 'Hello, Display Parent Two');
+  const bystander = await signedIn(browser, away.members['Other Parent'], 'Hello, Other Parent');
   let oneDisplay: Awaited<ReturnType<typeof pairDisplay>> | undefined;
   let twoDisplay: Awaited<ReturnType<typeof pairDisplay>> | undefined;
   let otherHousehold: Awaited<ReturnType<typeof pairDisplay>> | undefined;
@@ -298,8 +324,9 @@ test('disabling the pairing parent invalidates their displays but not the other 
 });
 
 test('display management rejects children, cross-origin requests and invalid names', async ({ browser }) => {
-  const kid = await signedIn(browser, 'kid@example.test', 'synthetic-kid-password', "Sample Kid's My Day");
-  const parent = await signedIn(browser, 'parent@example.test', 'synthetic-parent-password', 'Hello, Sample Parent');
+  const home = await homeHousehold();
+  const kid = await signedIn(browser, home.members['Sample Kid'], "Sample Kid's My Day");
+  const parent = await signedIn(browser, home.members['Sample Parent'], 'Hello, Sample Parent');
   try {
     expect((await kid.page.request.get('/settings/displays')).status()).toBe(403);
     const childCreate = await kid.page.request.post('/settings/displays?/create', { form: { label: 'Child screen' }, headers: { origin } });
@@ -322,60 +349,63 @@ test('display management rejects children, cross-origin requests and invalid nam
 });
 
 test('a parent in two households pairs and revokes a display for the household on screen', async ({ browser }) => {
+  const { first, second, multi } = await twoHouseholds();
   const stamp = Date.now();
   const label = `Second kitchen ${stamp}`;
-  const second = '/settings/displays?household=synthetic-display-second';
-  const parent = await signedIn(browser, 'display-multi@example.test', 'synthetic-display-multi-password', 'Hello, Display Multi Parent');
+  const secondPage = `/settings/displays?household=${second.id}`;
+  const parent = await signedIn(browser, multi, 'Hello, Display Multi Parent');
   let display: Awaited<ReturnType<typeof pairDisplay>> | undefined;
   try {
-    await parent.page.goto(second);
-    await expect(parent.page.getByRole('combobox', { name: 'Household', exact: true })).toHaveValue('synthetic-display-second');
+    await parent.page.goto(secondPage);
+    await expect(parent.page.getByRole('combobox', { name: 'Household', exact: true })).toHaveValue(second.id);
     await parent.page.getByLabel('Display name').fill(label);
     await parent.page.getByRole('button', { name: 'Create pairing code' }).click();
     const region = parent.page.getByRole('region', { name: 'New pairing code' });
     await expect(region.getByRole('heading', { name: `Pairing code for ${label}` })).toBeVisible();
     const code = (await region.locator('p.font-mono').innerText()).trim();
-    expect(new URL(parent.page.url()).searchParams.get('household')).toBe('synthetic-display-second');
+    expect(new URL(parent.page.url()).searchParams.get('household')).toBe(second.id);
     await expect(parent.page.getByRole('region', { name: 'Unused pairing codes' })).toContainText(label);
-    await parent.page.goto('/settings/displays?household=synthetic-display-first');
+    await parent.page.goto(`/settings/displays?household=${first.id}`);
     await expect(parent.page.getByText(label)).toHaveCount(0);
 
     display = await pairDisplay(browser, code);
-    await parent.page.goto(second);
+    await parent.page.goto(secondPage);
     const device = parent.page.getByRole('region', { name: 'Paired displays' }).getByRole('listitem').filter({ hasText: label });
     await expect(device).toContainText('Active');
     await device.getByText(`Revoke ${label}`).click();
     await device.getByRole('button', { name: `Confirm revoke ${label}` }).click();
     await expect(parent.page.getByRole('status')).toContainText('Display revoked');
     await expect(device).toContainText('Revoked');
-    expect(new URL(parent.page.url()).searchParams.get('household')).toBe('synthetic-display-second');
+    expect(new URL(parent.page.url()).searchParams.get('household')).toBe(second.id);
     await display.page.reload();
     await expect(display.page.getByRole('heading', { name: 'Family display' })).toHaveCount(0);
   } finally { await display?.context.close(); await parent.context.close(); }
 });
 
 test('a parent in two households chooses what the selected household shares', async ({ browser }) => {
+  const { first, second, multi, owner: ownerAccount } = await twoHouseholds();
+  const away = await awayHousehold();
   const stamp = Date.now();
   const event = `Second household event ${stamp}`;
-  const owner = await signedIn(browser, 'display-second@example.test', 'synthetic-display-second-password', 'Hello, Display Second Parent');
-  const parent = await signedIn(browser, 'display-multi@example.test', 'synthetic-display-multi-password', 'Hello, Display Multi Parent');
+  const owner = await signedIn(browser, ownerAccount, 'Hello, Display Second Parent');
+  const parent = await signedIn(browser, multi, 'Hello, Display Multi Parent');
   let display: Awaited<ReturnType<typeof pairDisplay>> | undefined;
   try {
     await addEvent(owner.page, event, { share: false });
-    await parent.page.goto('/display/settings');
+    await parent.page.goto(`/display/settings?household=${first.id}`);
     await expect(parent.page.getByRole('region', { name: 'Choose what to share' })).not.toContainText(event);
 
-    await parent.page.goto('/settings/displays?household=synthetic-display-second');
+    await parent.page.goto(`/settings/displays?household=${second.id}`);
     await parent.page.getByRole('link', { name: 'Choose what to share' }).click();
     await settle(parent.page);
-    await expect(parent.page.getByRole('combobox', { name: 'Household', exact: true })).toHaveValue('synthetic-display-second');
+    await expect(parent.page.getByRole('combobox', { name: 'Household', exact: true })).toHaveValue(second.id);
     const item = parent.page.getByRole('region', { name: 'Choose what to share' }).getByRole('article').filter({ hasText: event });
     await item.getByRole('button', { name: 'Show on display' }).click();
     await expect(parent.page.getByRole('status')).toHaveText('Display updated.');
     await expect(item.getByRole('button', { name: 'Remove from display' })).toBeVisible();
-    expect(new URL(parent.page.url()).searchParams.get('household')).toBe('synthetic-display-second');
+    expect(new URL(parent.page.url()).searchParams.get('household')).toBe(second.id);
 
-    await parent.page.goto('/settings/displays?household=synthetic-display-second');
+    await parent.page.goto(`/settings/displays?household=${second.id}`);
     await parent.page.getByLabel('Display name').fill(`Second hall ${stamp}`);
     await parent.page.getByRole('button', { name: 'Create pairing code' }).click();
     const code = (await parent.page.getByRole('region', { name: 'New pairing code' }).locator('p.font-mono').innerText()).trim();
@@ -383,16 +413,17 @@ test('a parent in two households chooses what the selected household shares', as
     await expect(display.page.getByText(event)).toBeVisible();
 
     // A household the parent does not administer is refused rather than silently replaced.
-    expect((await parent.page.request.get('/display/settings?household=synthetic-display-household', { maxRedirects: 0 })).status()).toBe(403);
-    const forged = await parent.page.request.post('/display/settings?/share&household=synthetic-display-household', { form: { kind: 'event', id: 'x', visible: 'yes' }, headers: { origin }, maxRedirects: 0 });
+    expect((await parent.page.request.get(`/display/settings?household=${away.id}`, { maxRedirects: 0 })).status()).toBe(403);
+    const forged = await parent.page.request.post(`/display/settings?/share&household=${away.id}`, { form: { kind: 'event', id: 'x', visible: 'yes' }, headers: { origin }, maxRedirects: 0 });
     expect(forged.status()).toBe(403);
   } finally { await display?.context.close(); await parent.context.close(); await owner.context.close(); }
 });
 
 test('restored display name after validation error preserves edits and selection across hydration', async ({ browser }) => {
+  const home = await homeHousehold();
   const stamp = Date.now();
   const corrected = `Hallway screen ${stamp}`;
-  const parent = await signedIn(browser, 'parent@example.test', 'synthetic-parent-password', 'Hello, Sample Parent');
+  const parent = await signedIn(browser, home.members['Sample Parent'], 'Hello, Sample Parent');
   const gate = Promise.withResolvers<void>();
   const requested = Promise.withResolvers<void>();
   const displaysModule = pageModule('settings/displays');

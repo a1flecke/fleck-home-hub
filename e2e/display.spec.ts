@@ -1,10 +1,16 @@
+// e2e-isolation: fresh-households
 import { expect, test } from '@playwright/test';
 import { settle } from './support/navigation';
+import { freshHousehold } from './support/households';
+
+/** A parent and a child, so shared events, chores and display choices start empty in every test. */
+const displayHousehold = () => freshHousehold({ name: 'Display household', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
 
 test('pausing and resuming discards a refresh started before the pause', async ({ page }) => {
+  const household = await displayHousehold();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
   await page.clock.install();
@@ -34,9 +40,10 @@ test('pausing and resuming discards a refresh started before the pause', async (
 });
 
 test('a stalled refresh reports a connection problem and later recovers', async ({ page }) => {
+  const household = await displayHousehold();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
   await page.clock.install();
@@ -70,6 +77,7 @@ test('a stalled refresh reports a connection problem and later recovers', async 
 });
 
 test('a parent explicitly shares an event and changes appear on the family display', async ({ page }, testInfo) => {
+  const household = await displayHousehold();
   const title = `Synthetic shared event ${testInfo.repeatEachIndex}`;
   const updated = `Updated synthetic event ${testInfo.repeatEachIndex}`;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -79,8 +87,8 @@ test('a parent explicitly shares an event and changes appear on the family displ
   const anonymousData = await page.request.get('/display/data', { maxRedirects: 0 });
   expect(anonymousData.status()).toBe(303);
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   const created = await page.request.post('/calendar?/saveEvent', { form: { title, date: today, allDay: 'on' }, headers: { origin: 'http://127.0.0.1:4173' } });
@@ -139,11 +147,12 @@ test('a parent explicitly shares an event and changes appear on the family displ
 });
 
 test('children cannot manage display settings and responses are private', async ({ page }, testInfo) => {
+  const household = await displayHousehold();
   const title = `Synthetic private fixture ${testInfo.repeatEachIndex}`;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   const created = await page.request.post('/calendar?/saveEvent', { form: { title, date: today, allDay: 'on' }, headers: { origin: 'http://127.0.0.1:4173' } });
@@ -157,8 +166,8 @@ test('children cannot manage display settings and responses are private', async 
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome home' })).toBeVisible();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
   const display = await page.request.get('/display');
@@ -174,11 +183,12 @@ test('children cannot manage display settings and responses are private', async 
 });
 
 test('a selected chore shows its current progress without displaying its reward', async ({ page }, testInfo) => {
+  const household = await displayHousehold();
   const title = `Synthetic display chore ${testInfo.repeatEachIndex}`;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   const add = page.locator('details').filter({ has: page.getByText('Add a chore', { exact: true }) });
@@ -197,8 +207,8 @@ test('a selected chore shows its current progress without displaying its reward'
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Welcome home' })).toBeVisible();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
   const chore = page.getByRole('article').filter({ hasText: title });
@@ -211,9 +221,10 @@ test('a selected chore shows its current progress without displaying its reward'
 });
 
 test('weather unavailability leaves the rest of the family display usable', async ({ page }, testInfo) => {
+  const household = await displayHousehold();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
   await page.goto('/display');
@@ -230,9 +241,10 @@ test('weather unavailability leaves the rest of the family display usable', asyn
 });
 
 test('a refreshed forecast shows zero degrees, missing lows, and an older forecast notice', async ({ page }, testInfo) => {
+  const household = await displayHousehold();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
@@ -296,9 +308,10 @@ test('a refreshed forecast shows zero degrees, missing lows, and an older foreca
 });
 
 test('manual display refresh works without JavaScript', async ({ page, browser }) => {
+  const household = await displayHousehold();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
@@ -313,14 +326,15 @@ test('manual display refresh works without JavaScript', async ({ page, browser }
 });
 
 test('sharing choices stay within the display window while older selections remain removable', async ({ page }, testInfo) => {
+  const household = await displayHousehold();
   const stamp = `${Date.now()}-${testInfo.repeatEachIndex}`;
   const moved = `Synthetic moved shared event ${stamp}`;
   const old = `Synthetic old unshared event ${stamp}`;
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   const origin = 'http://127.0.0.1:4173';
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   for (const [title, date] of [[moved, today], [old, '2020-01-15']]) {
