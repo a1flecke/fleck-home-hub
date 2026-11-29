@@ -1,9 +1,17 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
+import { freshHousehold, type SeededMember } from './support/households';
 
-async function signIn(page: Page, role: 'parent' | 'kid' | 'balance-kid') {
+/** A parent and three children, so chores, balances and assignments start empty in every test. */
+const choreHousehold = () => freshHousehold({
+  name: 'Chore household',
+  members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }, { name: 'Other Kid', role: 'kid' }, { name: 'Balance Kid', role: 'kid' }]
+});
+
+async function signIn(page: Page, member: SeededMember) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(`${role}@example.test`);
-  await page.getByLabel('Password').fill(`synthetic-${role}-password`);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: /hello|my day/i })).toBeVisible();
 }
@@ -26,7 +34,8 @@ async function create(page: Page, title: string, assignee = 'Sample Kid') {
 
 for (const javaScriptEnabled of [true, false]) {
   test(`invalid chore creation preserves details for correction (JavaScript ${javaScriptEnabled ? 'on' : 'off'})`, async ({ page, browser }, testInfo) => {
-    await signIn(page, 'parent');
+    const household = await choreHousehold();
+    await signIn(page, household.members['Sample Parent']);
     const context = await browser.newContext({ javaScriptEnabled, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
     try {
       const dashboard = await context.newPage();
@@ -54,7 +63,8 @@ for (const javaScriptEnabled of [true, false]) {
   });
 }
 for (const javaScriptEnabled of [true, false]) test(`a recurring chore can be corrected after omitting its repeat days (JavaScript ${javaScriptEnabled ? 'on' : 'off'})`, async ({ page, browser }, testInfo) => {
-  await signIn(page, 'parent');
+  const household = await choreHousehold();
+  await signIn(page, household.members['Sample Parent']);
   const context = await browser.newContext({ javaScriptEnabled, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   try {
     const dashboard = await context.newPage();
@@ -100,15 +110,16 @@ for (const javaScriptEnabled of [true, false]) test(`a recurring chore can be co
 });
 
 test('child submits and parent verifies a paid chore', async ({ page }, testInfo) => {
+  const household = await choreHousehold();
   const title = `Feed the cat ${testInfo.repeatEachIndex}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   await create(page, title, 'Balance Kid');
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.screenshot({ path: testInfo.outputPath('parent-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 375, height: 812 });
   await signOut(page);
-  await signIn(page, 'balance-kid');
+  await signIn(page, household.members['Balance Kid']);
   const kidChore = page.getByRole('article').filter({ hasText: title });
   const pending = page.getByText(/^Waiting for verification:/);
   const earned = page.getByText(/^Verified earnings owed:/);
@@ -124,49 +135,51 @@ test('child submits and parent verifies a paid chore', async ({ page }, testInfo
   expect(unauthorized.status()).not.toBe(200);
   await page.screenshot({ path: testInfo.outputPath('kid-mobile.png'), fullPage: true });
   await signOut(page);
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   await kidChore.getByRole('button', { name: 'Verify' }).click();
   await expect(kidChore.getByText('Approved! You earned $2.00!')).toBeVisible();
   await signOut(page);
-  await signIn(page, 'balance-kid');
+  await signIn(page, household.members['Balance Kid']);
   await expect(kidChore.getByText('Approved! You earned $2.00!')).toBeVisible();
 });
 
 test('parent returns work and child resubmits before verification', async ({ page }, testInfo) => {
+  const household = await choreHousehold();
   const title = `Tidy the table ${testInfo.repeatEachIndex}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   await create(page, title);
   await signOut(page);
-  await signIn(page, 'kid');
+  await signIn(page, household.members['Sample Kid']);
   await page.getByRole('article').filter({ hasText: title }).getByRole('button', { name: 'Mark complete' }).click();
   await expect(page.getByRole('article').filter({ hasText: title }).getByText('Waiting for parent verification')).toBeVisible();
   await signOut(page);
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   const chore = page.getByRole('article').filter({ hasText: title });
   await chore.getByLabel('Rework reason').fill('Please wipe the corners');
   await chore.getByRole('button', { name: 'Needs rework' }).click();
   await expect(chore.getByText('Please wipe the corners')).toBeVisible();
   await signOut(page);
-  await signIn(page, 'kid');
+  await signIn(page, household.members['Sample Kid']);
   await expect(chore.getByText('Please wipe the corners')).toBeVisible();
   await chore.getByRole('button', { name: 'Mark complete' }).click();
   await expect(chore.getByText('Waiting for parent verification')).toBeVisible();
   await signOut(page);
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   await chore.getByRole('button', { name: 'Verify' }).click();
   await expect(chore.getByText('Approved! You earned $2.00!')).toBeVisible();
   await signOut(page);
-  await signIn(page, 'kid');
+  await signIn(page, household.members['Sample Kid']);
   await expect(chore.getByText('Approved! You earned $2.00!')).toBeVisible();
 });
 
 test('sign out works immediately after submitting a chore without client JavaScript', async ({ page, browser }, testInfo) => {
+  const household = await choreHousehold();
   const title = `No script chore ${testInfo.repeatEachIndex}`;
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   await create(page, title);
   await signOut(page);
-  await signIn(page, 'kid');
+  await signIn(page, household.members['Sample Kid']);
   const state = await page.context().storageState();
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: state, viewport: { width: 375, height: 812 } });
   try {
@@ -190,12 +203,13 @@ test('sign out works immediately after submitting a chore without client JavaScr
 });
 
 test('server rejects anonymous, child and cross-origin mutations and hides other assignments', async ({ page }, testInfo) => {
+  const household = await choreHousehold();
   const title = `Private assignment ${testInfo.repeatEachIndex}`;
   const url = '/dashboard?/create';
   const body = { title: 'Forged chore', assignee: 'invalid', dueDate: '2026-11-01', reward: '2' };
   const anonymous = await page.request.post(url, { form: body, headers: { origin: 'http://127.0.0.1:4173' }, maxRedirects: 0 });
   expect(await anonymous.json()).toMatchObject({ type: 'redirect', status: 303, location: '/sign-in' });
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   await expect(page.getByText('Forged chore')).toHaveCount(0);
   await page.getByText('Add a chore', { exact: true }).click();
   const form = page.locator('form[action="?/create"]');
@@ -208,7 +222,7 @@ test('server rejects anonymous, child and cross-origin mutations and hides other
   const forged = await page.request.post(url, { form: body, headers: { origin: 'https://attacker.example.test' } });
   expect(forged.status()).toBe(403);
   await signOut(page);
-  await signIn(page, 'kid');
+  await signIn(page, household.members['Sample Kid']);
   await expect(page.getByRole('heading', { name: title, exact: true })).toHaveCount(0);
   const privateResponse = await page.request.get('/dashboard');
   expect(privateResponse.headers()['cache-control']).toContain('no-store');
@@ -221,9 +235,10 @@ test('server rejects anonymous, child and cross-origin mutations and hides other
 });
 
 test('a recurring occurrence is submitted and verified independently', async ({ page }, testInfo) => {
+  const household = await choreHousehold();
   const title = `Daily feeding ${testInfo.repeatEachIndex}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   await page.goto('/chores/series');
   await page.getByText('Add a recurring chore', { exact: true }).click();
   const form = page.locator('form[action="?/series"]').first();
@@ -247,7 +262,7 @@ test('a recurring occurrence is submitted and verified independently', async ({ 
   await page.screenshot({ path: testInfo.outputPath('recurring-parent-desktop.png'), fullPage: true });
   await page.setViewportSize({ width: 375, height: 812 });
   await signOut(page);
-  await signIn(page, 'kid');
+  await signIn(page, household.members['Sample Kid']);
   const childChange = await page.request.post('/chores/series?/seriesControl', { form: { id: seriesId, action: 'ended' }, headers: { origin: 'http://127.0.0.1:4173' } });
   expect(childChange.status()).toBe(403);
   const childCreate = await page.request.post('/chores/series?/series', { form: { title: 'Forged recurring', assignee, startDate: today, weekday: '1' }, headers: { origin: 'http://127.0.0.1:4173' } });
@@ -257,17 +272,18 @@ test('a recurring occurrence is submitted and verified independently', async ({ 
   await occurrence.getByRole('button', { name: 'Mark complete' }).click();
   await expect(occurrence.getByText('Waiting for parent verification')).toBeVisible();
   await signOut(page);
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   await occurrence.getByRole('button', { name: 'Verify' }).click();
   await expect(occurrence.getByText('Approved! You earned $2.00!')).toBeVisible();
   await signOut(page);
-  await signIn(page, 'kid');
+  await signIn(page, household.members['Sample Kid']);
   await expect(occurrence.getByText('Approved! You earned $2.00!')).toBeVisible();
 });
 
 test('recurring chores can be created before JavaScript runs', async ({ page, browser }, testInfo) => {
+  const household = await choreHousehold();
   const title = `No script recurring ${testInfo.repeatEachIndex}`;
-  await signIn(page, 'parent');
+  await signIn(page, household.members['Sample Parent']);
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   try {
     const noScript = await context.newPage();
