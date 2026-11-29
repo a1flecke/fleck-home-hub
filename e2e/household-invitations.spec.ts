@@ -1,9 +1,28 @@
-import type { Page } from '@playwright/test';
+// e2e-isolation: fresh-households
+import { randomUUID } from 'node:crypto';
+import type { APIRequestContext, Page } from '@playwright/test';
 import { expect, test, openInvitation } from './invitation-test';
+import { freshHousehold, signInAs, type SeededMember } from './support/households';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
 
 test.use({ trace: 'off', screenshot: 'off', video: 'off', viewport: { width: 375, height: 812 } });
+
+/** Signs a bare request context in through the real sign-in API and checks the result. */
+async function apiSignIn(request: APIRequestContext, member: SeededMember) {
+  const origin = 'http://127.0.0.1:4173';
+  const response = await request.post('/api/auth/sign-in/email', { headers: { origin }, data: { email: member.email, password: member.password } });
+  expect(response.status(), `sign in ${member.name}`).toBe(200);
+}
+
+/** A parent and a child, so every test starts with no pending invitations. */
+const homeHousehold = () => freshHousehold({ name: 'Example', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
+/** An unrelated household with its own parent. */
+const awayHousehold = () => freshHousehold({ name: 'Other household', members: [{ name: 'Other Parent', role: 'parent' }] });
+/** Invited people create real accounts, so their emails are unique to each run of a test. */
+const uniqueTag = () => randomUUID().slice(0, 8);
+/** Invitees choose their own password; each run of a test uses a different one. */
+const passwordFor = (tag: string) => `synthetic-invitee-${tag}-secret`;
 
 function pendingInvitation(page: Page, role: 'Parent' | 'Child') {
   return page.getByRole('article').filter({ has: page.getByText(`${role} invitation pending`, { exact: true }) });
@@ -21,9 +40,11 @@ async function expectNewInvitation(page: Page, role: 'Parent' | 'Child', previou
 }
 
 test('a parent invites another parent and that parent can manage household access', async ({ page, browser }) => {
+  const household = await homeHousehold();
+  const tag = uniqueTag();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await page.goto('/settings/household');
@@ -65,13 +86,13 @@ test('a parent invites another parent and that parent can manage household acces
     const invitee = await context.newPage();
     await openInvitation(invitee, link);
     await invitee.getByLabel('Name').fill('Invited Parent');
-    await invitee.getByLabel('Email').fill('invited-parent@example.test');
-    await invitee.getByLabel('Password').fill('synthetic-invited-parent-password');
+    await invitee.getByLabel('Email').fill(`invited-parent-${tag}@example.test`);
+    await invitee.getByLabel('Password').fill(passwordFor(tag));
     await invitee.getByRole('button', { name: 'Create account' }).click();
     await expect(invitee.getByText('Your account is ready.', { exact: false })).toBeVisible();
     await invitee.goto('/sign-in');
-    await invitee.getByLabel('Email').fill('invited-parent@example.test');
-    await invitee.getByLabel('Password').fill('synthetic-invited-parent-password');
+    await invitee.getByLabel('Email').fill(`invited-parent-${tag}@example.test`);
+    await invitee.getByLabel('Password').fill(passwordFor(tag));
     await invitee.getByRole('button', { name: 'Sign in' }).click();
     await expect(invitee.getByRole('heading', { name: 'Hello, Invited Parent' })).toBeVisible();
     await invitee.goto('/settings/household');
@@ -81,9 +102,11 @@ test('a parent invites another parent and that parent can manage household acces
 });
 
 test('a child joins after correcting an existing-email error and cannot administer access', async ({ page, browser }) => {
+  const household = await homeHousehold();
+  const tag = uniqueTag();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await page.goto('/settings/household');
@@ -110,28 +133,28 @@ test('a child joins after correcting an existing-email error and cannot administ
     const create = child.getByRole('button', { name: 'Create account' });
     await expect(create).toBeEnabled();
     await child.getByLabel('Name').fill('Invited Child');
-    await child.getByLabel('Email').fill('parent@example.test');
-    await child.getByLabel('Password').fill('synthetic-child-password');
+    await child.getByLabel('Email').fill(household.members['Sample Parent'].email);
+    await child.getByLabel('Password').fill(passwordFor(tag));
     delayCorrection = true;
     await create.click({ noWaitAfter: true });
     await expect(child.getByRole('alert')).toContainText('existing accounts cannot be linked');
     await requested.promise;
     await expect(child.getByLabel('Name')).toHaveValue('Invited Child');
     const email = child.getByLabel('Email');
-    await expect(email).toHaveValue('parent@example.test');
+    await expect(email).toHaveValue(household.members['Sample Parent'].email);
     await email.focus();
     await email.evaluate(input => (input as HTMLInputElement).select());
     gate.resolve();
     await expect(create).toBeEnabled();
     await child.unroute(formModule);
-    await child.keyboard.insertText('invited-child@example.test');
-    await expect(email).toHaveValue('invited-child@example.test');
-    await child.getByLabel('Password').fill('synthetic-child-password');
+    await child.keyboard.insertText(`invited-child-${tag}@example.test`);
+    await expect(email).toHaveValue(`invited-child-${tag}@example.test`);
+    await child.getByLabel('Password').fill(passwordFor(tag));
     await child.getByRole('button', { name: 'Create account' }).click();
     await expect(child.getByText('Your account is ready.', { exact: false })).toBeVisible();
     await child.goto('/sign-in');
-    await child.getByLabel('Email').fill('invited-child@example.test');
-    await child.getByLabel('Password').fill('synthetic-child-password');
+    await child.getByLabel('Email').fill(`invited-child-${tag}@example.test`);
+    await child.getByLabel('Password').fill(passwordFor(tag));
     await child.getByRole('button', { name: 'Sign in' }).click();
     await expect(child.getByRole('heading', { name: "Invited Child's My Day" })).toBeVisible();
     const response = await child.goto('/settings/household');
@@ -140,9 +163,10 @@ test('a child joins after correcting an existing-email error and cannot administ
 });
 
 test('child role selected before hydration is submitted as child', async ({ page, browser }) => {
+  const household = await homeHousehold();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await page.goto('/settings/household');
@@ -173,22 +197,22 @@ test('child role selected before hydration is submitted as child', async ({ page
 });
 
 test('household invitation actions reject anonymous, child, cross-household, and forged role requests', async ({ request }) => {
+  const household = await homeHousehold();
+  const away = await awayHousehold();
   const origin = 'http://127.0.0.1:4173';
   const headers = { origin, accept: 'application/json', 'x-sveltekit-action': 'true' };
   const anonymous = await request.post('/settings/household?/invite', { headers, form: { role: 'parent' }, maxRedirects: 0 });
   const anonymousBody = await anonymous.json();
   expect(anonymousBody).toMatchObject({ type: 'redirect', status: 303, location: '/sign-in' });
-  const login = await request.post('/api/auth/sign-in/email', { headers: { origin }, data: { email: 'kid@example.test', password: 'synthetic-kid-password' } });
-  expect(login.status()).toBe(200);
+  await apiSignIn(request, household.members['Sample Kid']);
   expect((await request.get('/dashboard')).status()).toBe(200);
   const child = await request.post('/settings/household?/invite', { headers, form: { role: 'parent' } });
   expect(child.status()).toBe(403);
   expect((await child.json()).type).toBe('error');
   await request.post('/api/auth/sign-out', { headers: { origin }, data: {} });
-  const parentLogin = await request.post('/api/auth/sign-in/email', { headers: { origin }, data: { email: 'parent@example.test', password: 'synthetic-parent-password' } });
-  expect(parentLogin.status()).toBe(200);
+  await apiSignIn(request, household.members['Sample Parent']);
   expect((await request.get('/dashboard')).status()).toBe(200);
-  const other = await request.post('/settings/household?/invite&household=synthetic-other-household', { headers, form: { role: 'kid' } });
+  const other = await request.post(`/settings/household?/invite&household=${away.id}`, { headers, form: { role: 'kid' } });
   expect(other.status()).toBe(403);
   expect((await other.json()).type).toBe('error');
   const forged = await request.post('/settings/household?/invite', { headers, form: { role: 'administrator' } });
@@ -197,9 +221,11 @@ test('household invitation actions reject anonymous, child, cross-household, and
 });
 
 test('account details entered before hydration survive and are submitted', async ({ page, browser }) => {
+  const household = await homeHousehold();
+  const tag = uniqueTag();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await page.goto('/settings/household');
@@ -217,16 +243,16 @@ test('account details entered before hydration survive and are submitted', async
     await openInvitation(delayed, link, { waitUntil: 'commit' });
     await requested;
     await delayed.getByLabel('Name').fill('Early Child');
-    await delayed.getByLabel('Email').fill('early-child@example.test');
-    await delayed.getByLabel('Password').fill('synthetic-early-child-password');
+    await delayed.getByLabel('Email').fill(`early-child-${tag}@example.test`);
+    await delayed.getByLabel('Password').fill(passwordFor(tag));
     await expect(delayed.getByRole('button', { name: 'Create account' })).toBeDisabled();
     release();
     await hydrated(delayed);
     await expect(delayed.getByLabel('Name')).toHaveValue('Early Child');
-    await expect(delayed.getByLabel('Email')).toHaveValue('early-child@example.test');
-    await expect(delayed.getByLabel('Password')).toHaveValue('synthetic-early-child-password');
+    await expect(delayed.getByLabel('Email')).toHaveValue(`early-child-${tag}@example.test`);
+    await expect(delayed.getByLabel('Password')).toHaveValue(passwordFor(tag));
     const form = delayed.locator('form');
-    expect(await form.evaluate((element: HTMLFormElement) => { const data = new FormData(element); return [data.get('name'), data.get('email'), data.get('password')]; })).toEqual(['Early Child', 'early-child@example.test', 'synthetic-early-child-password']);
+    expect(await form.evaluate((element: HTMLFormElement) => { const data = new FormData(element); return [data.get('name'), data.get('email'), data.get('password')]; })).toEqual(['Early Child', `early-child-${tag}@example.test`, passwordFor(tag)]);
     await delayed.getByRole('button', { name: 'Create account' }).click();
     await expect(delayed.getByText('Your account is ready.', { exact: false })).toBeVisible();
   } finally { release(); await context.close(); }
@@ -234,9 +260,12 @@ test('account details entered before hydration survive and are submitted', async
 
 
 test('household selection made before hydration survives and opens the chosen household', async ({ page }) => {
+  const first = await freshHousehold({ name: 'Example', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Multi Parent', role: 'parent' }] });
+  const multi = first.members['Multi Parent'];
+  const second = await freshHousehold({ name: 'Other household', members: [{ name: 'Other Parent', role: 'parent' }, { name: 'Multi Parent', role: 'parent', existing: multi }] });
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('multi-parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-multi-parent-password');
+  await page.getByLabel('Email').fill(multi.email);
+  await page.getByLabel('Password').fill(multi.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Multi Parent' })).toBeVisible();
   let release!: () => void, blocked!: () => void;
@@ -247,12 +276,12 @@ test('household selection made before hydration survives and opens the chosen ho
     await page.goto('/settings/household', { waitUntil: 'commit' });
     await requested;
     const selector = page.locator('select[name=household]');
-    await selector.selectOption('synthetic-other-household');
+    await selector.selectOption(second.id);
     release();
     await hydrated(page);
-    await expect(selector).toHaveValue('synthetic-other-household');
+    await expect(selector).toHaveValue(second.id);
     const form = selector.locator('xpath=ancestor::form');
-    expect(await form.evaluate((element: HTMLFormElement) => new FormData(element).get('household'))).toBe('synthetic-other-household');
+    expect(await form.evaluate((element: HTMLFormElement) => new FormData(element).get('household'))).toBe(second.id);
     await form.getByRole('button', { name: 'Show household' }).click();
     await settle(form);
     await expect(page.getByText('Other Parent · Parent')).toBeVisible();
@@ -263,20 +292,21 @@ test('household selection made before hydration survives and opens the chosen ho
 
 for (const javaScriptEnabled of [true, false]) {
   test(`failed child invitation preserves role for correction (JavaScript ${javaScriptEnabled ? 'on' : 'off'})`, async ({ browser }) => {
+    const home = await freshHousehold({ name: 'Example', members: [{ name: 'Multi Parent', role: 'parent' }] });
+    const multi = home.members['Multi Parent'];
+    const failing = await freshHousehold({ name: 'Validation example', failChildInvitations: true, members: [{ name: 'Validation Parent', role: 'parent' }, { name: 'Multi Parent', role: 'parent', existing: multi }] });
     const context = await browser.newContext({ javaScriptEnabled });
     const page = await context.newPage();
     try {
       // The sign-in control requires JavaScript, so authenticate through the real API.
-      const origin = 'http://127.0.0.1:4173';
-      const login = await context.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'multi-parent@example.test', password: 'synthetic-multi-parent-password' } });
-      expect(login.status()).toBe(200);
-      await page.goto('/settings/household?household=synthetic-failure-household');
+      await signInAs(context, multi);
+      await page.goto(`/settings/household?household=${failing.id}`);
       await expect(page.getByRole('heading', { name: 'Household access' })).toBeVisible();
       await page.getByLabel('Invite as').selectOption('kid');
       await page.getByRole('button', { name: 'Create invitation' }).click();
       await expect(page.getByRole('status')).toContainText('could not be created');
       await expect(page.getByLabel('Invite as')).toHaveValue('kid');
-      await expect(page.locator('select[name=household]')).toHaveValue('synthetic-failure-household');
+      await expect(page.locator('select[name=household]')).toHaveValue(failing.id);
       await page.getByLabel('Invite as').selectOption('parent');
       await page.getByRole('button', { name: 'Create invitation' }).click();
       await expect(page.getByLabel('Invitation link')).toBeVisible();
@@ -288,9 +318,11 @@ for (const javaScriptEnabled of [true, false]) {
 
 
 test('a parent revokes a copied invitation and redemption fails', async ({ page, browser }) => {
+  const household = await homeHousehold();
+  const tag = uniqueTag();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await page.goto('/settings/household');
@@ -321,21 +353,22 @@ test('a parent revokes a copied invitation and redemption fails', async ({ page,
     const invitee = await context.newPage();
     await openInvitation(invitee, link);
     await invitee.getByLabel('Name').fill('Revoked Invitee');
-    await invitee.getByLabel('Email').fill('revoked-invitee@example.test');
-    await invitee.getByLabel('Password').fill('synthetic-invitee-password');
+    await invitee.getByLabel('Email').fill(`revoked-invitee-${tag}@example.test`);
+    await invitee.getByLabel('Password').fill(passwordFor(tag));
     await invitee.getByRole('button', { name: 'Create account' }).click();
     await expect(invitee.getByRole('alert')).toContainText('been revoked');
   } finally { await context.close(); }
 });
 
 test('invitation routes enforce revocation authorization, origin and privacy headers', async ({ request, browser }) => {
+  const household = await homeHousehold();
+  const away = await awayHousehold();
   const origin = 'http://127.0.0.1:4173';
   const headers = { origin, accept: 'application/json', 'x-sveltekit-action': 'true' };
   // Use a real pending record for each negative authorization request.
   const parent = await browser.newContext();
   try {
-    const login = await parent.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'parent@example.test', password: 'synthetic-parent-password' } });
-    expect(login.status()).toBe(200);
+    await signInAs(parent, household.members['Sample Parent']);
     const page = await parent.newPage();
     await page.goto('/settings/household');
     await expect(page.getByRole('heading', { name: 'Household access' })).toBeVisible();
@@ -345,14 +378,12 @@ test('invitation routes enforce revocation authorization, origin and privacy hea
     const id = await page.locator('article').last().locator('input[name=id]').inputValue();
     const anonymous = await request.post('/settings/household?/revoke', { headers, form: { id }, maxRedirects: 0 });
     expect(await anonymous.json()).toMatchObject({ type: 'redirect', status: 303, location: '/sign-in' });
-    for (const email of ['kid@example.test', 'other-parent@example.test']) {
-      const password = email.startsWith('kid') ? 'synthetic-kid-password' : 'synthetic-other-parent-password';
-      const signedIn = await request.post('/api/auth/sign-in/email', { headers: { origin }, data: { email, password } });
-      expect(signedIn.status()).toBe(200);
+    for (const [member, isChild] of [[household.members['Sample Kid'], true], [away.members['Other Parent'], false]] as const) {
+      await apiSignIn(request, member);
       expect((await request.get('/dashboard')).status()).toBe(200);
       const denied = await request.post('/settings/household?/revoke', { headers, form: { id } });
-      expect(denied.status()).toBe(email.startsWith('kid') ? 403 : 400);
-      expect((await denied.json()).type).toBe(email.startsWith('kid') ? 'error' : 'failure');
+      expect(denied.status()).toBe(isChild ? 403 : 400);
+      expect((await denied.json()).type).toBe(isChild ? 'error' : 'failure');
       await request.post('/api/auth/sign-out', { headers: { origin }, data: {} });
     }
     for (const action of ['invite', 'revoke']) {
