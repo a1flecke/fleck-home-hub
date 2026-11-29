@@ -8,8 +8,14 @@ const seedOrigin = 'http://127.0.0.1:4175';
 
 type FreshHouseholdInput = {
   name?: string;
-  members: { name: string; role: 'parent' | 'kid'; disabled?: boolean }[];
-  chores?: { key: string; assignee: string; title: string; description?: string; dueDate: string; rewardCents?: number | null; status?: 'todo' | 'pending_verification' | 'needs_rework' | 'verified' }[];
+  /** `existing` adds a member from an earlier freshHousehold() call, for a person in several households. */
+  members: { name: string; role: 'parent' | 'kid'; disabled?: boolean; existing?: SeededMember }[];
+  /** `createdAt` (ISO) fixes a chore's created and updated time, for lists ordered by recency. */
+  chores?: { key: string; assignee: string; title: string; description?: string; dueDate: string; rewardCents?: number | null; status?: 'todo' | 'pending_verification' | 'needs_rework' | 'verified'; createdAt?: string }[];
+  /** Payments recorded to a child: `child` and `actor` are member names. Ids come back in `payouts`. */
+  payouts?: { key: string; child: string; actor: string; amountCents: number; paidDate: string; note?: string; createdAt?: string }[];
+  /** Corrections of earlier payouts, by payout key. */
+  reversals?: { payout: string; actor: string; reason: string; createdAt?: string }[];
 };
 
 /**
@@ -19,9 +25,12 @@ type FreshHouseholdInput = {
  * repetition of itself. Member names only need to be unique within the household.
  */
 export async function freshHousehold(input: FreshHouseholdInput): Promise<SeededHousehold> {
-  const response = await fetch(`${seedOrigin}/households`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(input) });
+  const members = input.members.map(({ existing, ...member }) => existing ? { ...member, userId: existing.id } : member);
+  const response = await fetch(`${seedOrigin}/households`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ...input, members }) });
   const body = await response.json() as SeededHousehold | { error: string };
   if (response.status !== 201 || 'error' in body) throw new Error(`Seeding a fresh household failed (${response.status}): ${'error' in body ? body.error : ''}`);
+  // The service never learns an existing member's password: keep the credentials from their first household.
+  for (const member of input.members) if (member.existing) body.members[member.name] = { ...member.existing, role: member.role, disabled: !!member.disabled };
   return body;
 }
 
