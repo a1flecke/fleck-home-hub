@@ -16,6 +16,8 @@ type FreshHouseholdInput = {
   payouts?: { key: string; child: string; actor: string; amountCents: number; paidDate: string; note?: string; createdAt?: string }[];
   /** Corrections of earlier payouts, by payout key. */
   reversals?: { payout: string; actor: string; reason: string; createdAt?: string }[];
+  /** Active recurring schedules (weekdays 0 = Sunday); `occurrences` name chores generated from it. */
+  series?: { key: string; creator: string; assignee: string; title: string; description?: string; rewardCents?: number | null; startDate: string; weekdays: number[]; occurrences?: string[] }[];
 };
 
 /**

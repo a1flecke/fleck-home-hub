@@ -1,24 +1,24 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { signInAs, type SeededMember } from './support/households';
+import { day, emptyWeekHousehold, otherHousehold, weekHousehold } from './support/chore-week';
 
 const origin = 'http://127.0.0.1:4173';
 
-async function signIn(page: Page, email: string, password: string, heading: string) {
+async function signIn(page: Page, member: SeededMember, heading: string) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: heading })).toBeVisible();
 }
 
-function day(page: Page, date: string) {
-  return page.getByRole('region', { name: `Chores for ${date}`, exact: true });
-}
-
 test('a parent sees the week grouped by child and day, filters it, and adds a one-time chore', async ({ page }, testInfo) => {
+  const household = await weekHousehold();
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, 'week-parent@example.test', 'synthetic-week-parent-password', 'Hello, Week Parent');
+  await signIn(page, household.members['Week Parent'], 'Hello, Week Parent');
   await page.goto('/chores/week?date=2099-03-02');
   await expect(page.getByRole('heading', { name: 'Chore week' })).toBeVisible();
   await expect(page.getByRole('navigation', { name: 'Chore management' })).toBeVisible();
@@ -70,7 +70,8 @@ test('a parent sees the week grouped by child and day, filters it, and adds a on
 });
 
 test('the empty week shows a clear first-chore action and works without JavaScript', async ({ page, browser }, testInfo) => {
-  await signIn(page, 'week-empty-parent@example.test', 'synthetic-week-empty-parent-password', 'Hello, Week Empty Parent');
+  const household = await emptyWeekHousehold();
+  await signIn(page, household.members['Week Empty Parent'], 'Hello, Week Empty Parent');
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   try {
     const native = await context.newPage();
@@ -93,7 +94,8 @@ test('the empty week shows a clear first-chore action and works without JavaScri
 
 for (const javaScriptEnabled of [true, false]) {
   test(`invalid quick add keeps its details and week for correction (JavaScript ${javaScriptEnabled ? 'on' : 'off'})`, async ({ page, browser }, testInfo) => {
-    await signIn(page, 'week-empty-parent@example.test', 'synthetic-week-empty-parent-password', 'Hello, Week Empty Parent');
+    const household = await emptyWeekHousehold();
+    await signIn(page, household.members['Week Empty Parent'], 'Hello, Week Empty Parent');
     const context = await browser.newContext({ javaScriptEnabled, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
     try {
       const board = await context.newPage();
@@ -121,7 +123,8 @@ for (const javaScriptEnabled of [true, false]) {
 }
 
 test('the quick-add form and disclosure survive delayed hydration with an active selection', async ({ page, browser }) => {
-  await signIn(page, 'week-parent@example.test', 'synthetic-week-parent-password', 'Hello, Week Parent');
+  const household = await weekHousehold();
+  await signIn(page, household.members['Week Parent'], 'Hello, Week Parent');
   const context = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   let release!: () => void;
   let requested!: () => void;
@@ -154,16 +157,18 @@ test('the quick-add form and disclosure survive delayed hydration with an active
 });
 
 test('anonymous, child, cross-household and disabled visitors cannot use the parent board', async ({ page, browser }) => {
+  const household = await weekHousehold();
+  const elsewhere = await otherHousehold();
   const anonymous = await page.request.get('/chores/week', { maxRedirects: 0 });
   expect(anonymous.status()).toBe(303);
   expect(anonymous.headers()['location']).toBe('/sign-in');
 
-  await signIn(page, 'week-kid@example.test', 'synthetic-week-kid-password', "Week Kid's My Day");
+  await signIn(page, household.members['Week Kid'], "Week Kid's My Day");
   const child = await page.request.get('/chores/week', { maxRedirects: 0 });
   expect(child.status()).toBe(403);
 
   await page.context().clearCookies();
-  await signIn(page, 'week-parent@example.test', 'synthetic-week-parent-password', 'Hello, Week Parent');
+  await signIn(page, household.members['Week Parent'], 'Hello, Week Parent');
   await page.goto('/chores/week?date=2099-03-02');
   await page.getByText('Add a chore for this week', { exact: true }).click();
   const kidId = await page.getByRole('form', { name: 'Add a chore for this week' }).getByRole('combobox', { name: 'Assigned child', exact: true }).locator('option', { hasText: 'Week Kid' }).getAttribute('value');
@@ -173,8 +178,7 @@ test('anonymous, child, cross-household and disabled visitors cannot use the par
 
   const other = await browser.newContext();
   try {
-    const login = await other.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'other-parent@example.test', password: 'synthetic-other-parent-password' } });
-    expect(login.status()).toBe(200);
+    await signInAs(other, elsewhere.members['Other Parent']);
     const own = await other.request.get('/chores/week');
     expect(own.status()).toBe(200);
     expect(await own.text()).not.toContain('Week pending chore');
@@ -184,15 +188,13 @@ test('anonymous, child, cross-household and disabled visitors cannot use the par
 
   const disabled = await browser.newContext();
   try {
-    const login = await disabled.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'disabled-expense@example.test', password: 'synthetic-disabled-expense-password' } });
-    expect(login.status()).toBe(401);
+    await signInAs(disabled, elsewhere.members['Disabled Parent']);
     expect((await disabled.request.get('/chores/week', { maxRedirects: 0 })).status()).toBe(303);
   } finally { await disabled.close(); }
 
   const childMutationContext = await browser.newContext();
   try {
-    const login = await childMutationContext.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'week-kid@example.test', password: 'synthetic-week-kid-password' } });
-    expect(login.status()).toBe(200);
+    await signInAs(childMutationContext, household.members['Week Kid']);
     const childMutation = await childMutationContext.request.post('/chores/week?/create', { form: { title: 'Child forged chore', assignee: kidId!, dueDate: '2099-03-02', reward: '1' }, headers: { origin } });
     expect(childMutation.status()).toBe(403);
   } finally { await childMutationContext.close(); }
