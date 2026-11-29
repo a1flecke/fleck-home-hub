@@ -1,7 +1,10 @@
+// e2e-isolation: fresh-households
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page, type Route } from '@playwright/test';
 import { settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { signInAs, tripHousehold } from './support/trip';
+import type { SeededMember } from './support/households';
 
 const origin = 'http://127.0.0.1:4173';
 const first = '2099-05-04';
@@ -9,11 +12,8 @@ const next = '2099-05-11';
 const calendar = (date: string, view = 'day') => `/calendar?date=${date}&view=${view}`;
 const article = (page: Page, name: string) => page.getByRole('article').filter({ has: page.getByRole('heading', { name, exact: true }) });
 
-async function signIn(page: Page, user = 'parent') {
-  const response = await page.request.post('/api/auth/sign-in/email', {
-    data: { email: `${user}@example.test`, password: `synthetic-${user}-password` }, headers: { origin }
-  });
-  expect(response.status()).toBe(200);
+async function signIn(page: Page, member: SeededMember) {
+  await signInAs(page, member);
 }
 
 async function createEvent(page: Page, title: string, date: string, repeats = false) {
@@ -47,6 +47,7 @@ function fields(form: Locator) {
 
 for (const javaScriptEnabled of [true, false]) {
   test(`parents attach, create, and relink trip preparations on a phone (JavaScript ${javaScriptEnabled})`, async ({ browser }, testInfo) => {
+  const household = await tripHousehold();
     const tag = randomUUID().slice(0, 6);
     const trip = `Weekend trip ${tag}`;
     const packing = `Weekend packing ${tag}`;
@@ -55,7 +56,7 @@ for (const javaScriptEnabled of [true, false]) {
     const childContext = await browser.newContext();
     try {
       const parent = await parentContext.newPage(), child = await childContext.newPage();
-      await signIn(parent);
+      await signIn(parent, household.members['Trip Parent']);
       await createEvent(parent, trip, first, true);
       const packingUrl = await createList(parent, packing, true);
       const chosenView = calendar('2099-05-06', 'week');
@@ -89,7 +90,7 @@ for (const javaScriptEnabled of [true, false]) {
       await expect(foodLink).toBeVisible();
       const foodPath = new URL(await foodLink.getAttribute('href') || '', parent.url()).pathname;
 
-      await signIn(child, 'kid');
+      await signIn(child, household.members['Alex']);
       await child.goto(chosenView);
       const childEvent = article(child, trip);
       await expect(childEvent.getByRole('link', { name: packing, exact: true })).toBeVisible();
@@ -113,7 +114,7 @@ for (const javaScriptEnabled of [true, false]) {
         const secondContext = await browser.newContext();
         try {
           const secondParent = await secondContext.newPage();
-          await signIn(secondParent, 'multi-parent');
+          await signIn(secondParent, household.members['Trip Co-parent']);
           await secondParent.goto(chosenView);
           await article(secondParent, trip).getByRole('link', { name: packing, exact: true }).click();
           await settle(secondParent);
@@ -184,11 +185,12 @@ async function early(page: Page, url: string, glob: string | RegExp, edit: () =>
 }
 
 test('early checklist, event, and date choices survive hydration and submit in their original calendar context', async ({ page }) => {
+  const household = await tripHousehold();
   const tag = randomUUID().slice(0, 6);
   const trip = `Early trip ${tag}`, packing = `Early packing ${tag}`, change = `Another trip ${tag}`;
   const prepModule = pageModule('lists/preparation/**');
   const linkModule = pageModule('lists/*/event');
-  await signIn(page);
+  await signIn(page, household.members['Trip Parent']);
   await createEvent(page, trip, first);
   await createEvent(page, change, next);
   const listUrl = await createList(page, packing);
@@ -253,10 +255,11 @@ test('early checklist, event, and date choices survive hydration and submit in t
 });
 
 test('paired display responses exclude checklist data even for an opted-in event', async ({ browser, page }) => {
+  const household = await tripHousehold();
   const tag = randomUUID().slice(0, 6);
   const eventName = `Kitchen trip ${tag}`, privateName = `Private surprise ${tag}`, sharedName = `Family packing ${tag}`;
   const date = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
-  await signIn(page);
+  await signIn(page, household.members['Trip Parent']);
   await createEvent(page, eventName, date);
   await page.goto(calendar(date));
   const event = article(page, eventName);

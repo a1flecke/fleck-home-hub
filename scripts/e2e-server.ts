@@ -28,38 +28,7 @@ db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?
 db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(multiParent.user.id, 'synthetic-other-household', 'parent');
 db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run('synthetic-failure-household', 'Validation example');
 db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(multiParent.user.id, 'synthetic-failure-household', 'parent');
-// Bulk grocery journeys: one household per scenario (e2e/bulk-groceries.spec.ts). The grocery
-// list journeys build their own households with freshHousehold() instead.
-for (const fixture of [
-  { key: 'bulk-a', name: 'Bulk Grocery Parent A', role: 'parent' },
-  { key: 'bulk-b', name: 'Bulk Grocery Parent B', role: 'parent' },
-  { key: 'bulk-kid', name: 'Bulk Grocery Kid', role: 'kid' },
-  { key: 'bulk-live', name: 'Bulk Grocery Live Parent', role: 'parent' }
-] as const) {
-  const created = await auth.api.signUpEmail({ body: { name: fixture.name, email: `grocery-parent-${fixture.key}@example.test`, password: `synthetic-grocery-parent-${fixture.key}-password` } });
-  const householdId = `synthetic-grocery-${fixture.key}-household`;
-  db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run(householdId, fixture.name);
-  db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(created.user.id, householdId, fixture.role);
-}
 db.exec("CREATE TRIGGER reject_synthetic_child_invite BEFORE INSERT ON household_invitation WHEN NEW.household_id = 'synthetic-failure-household' AND NEW.role = 'kid' BEGIN SELECT RAISE(ABORT, 'synthetic invitation failure'); END");
-const addMembership = db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)');
-// Checklist readiness journeys use a dedicated household for exact dashboard summaries.
-const prepHousehold = 'synthetic-prep-household';
-db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run(prepHousehold, 'Trip preparation household');
-db.prepare('INSERT INTO household_settings (household_id, timezone) VALUES (?, ?)').run(prepHousehold, 'America/Chicago');
-for (const [key, name, role] of [
-  ['prep-parent', 'Trip Parent', 'parent'],
-  ['prep-peer', 'Trip Co-parent', 'parent'],
-  ['prep-alex', 'Alex', 'kid'],
-  ['prep-riley', 'Riley', 'kid']
-]) {
-  const { user } = await auth.api.signUpEmail({ body: { name, email: `${key}@example.test`, password: `synthetic-${key}-password` } });
-  addMembership.run(user.id, prepHousehold, role);
-}
-// checklist-templates.spec.ts still signs in as a disabled parent of the bootstrap household.
-const bootstrapParent = db.prepare("SELECT id FROM user WHERE email = 'parent@example.test'").get() as { id: string };
-const disabledExpense = await auth.api.signUpEmail({ body: { name: 'Disabled Expense Parent', email: 'disabled-expense@example.test', password: 'synthetic-disabled-expense-password' } });
-db.prepare('INSERT INTO membership (user_id, household_id, role, disabled_at, disabled_by) VALUES (?, ?, ?, ?, ?)').run(disabledExpense.user.id, household.id, 'parent', Date.now(), bootstrapParent.id);
 // Reuse journeys use per-test households from the seeding service (e2e/support/households.ts).
 db.close();
 // Per-test isolated households for specs that must be repeatable (e2e/support/households.ts).
