@@ -14,8 +14,12 @@ export const SEED_PORT = 4175;
 
 /** `userId` adds an existing seeded user (from an earlier call) instead of creating an account. */
 type MemberInput = { name: string; role: 'parent' | 'kid'; disabled?: boolean; userId?: string };
-/** `createdAt` (ISO) fixes the chore's created and updated time, for lists that sort by recency. */
-type ChoreInput = { key: string; assignee: string; title: string; description?: string; dueDate: string; rewardCents?: number | null; status?: 'todo' | 'pending_verification' | 'needs_rework' | 'verified'; createdAt?: string };
+/**
+ * `createdAt` (ISO) fixes the chore's created and updated time, for lists that sort by recency; a
+ * chore waiting for review is also recorded as submitted by its assignee at that time.
+ * `reworkReason` is the parent's note on a chore returned for rework.
+ */
+type ChoreInput = { key: string; assignee: string; title: string; description?: string; dueDate: string; rewardCents?: number | null; status?: 'todo' | 'pending_verification' | 'needs_rework' | 'verified'; createdAt?: string; reworkReason?: string };
 /** A recorded payment to a child; `child` and `actor` are member names in this household. */
 type PayoutInput = { key: string; child: string; actor: string; amountCents: number; paidDate: string; note?: string; createdAt?: string };
 /** A correction of an earlier payout, by its key. */
@@ -52,7 +56,7 @@ function validate(value: unknown): HouseholdInput {
   const date = (value: unknown) => typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value);
   const role = (name: string) => input.members.find(member => member.name === name)?.role;
   for (const chore of input.chores ?? []) {
-    if (!chore || typeof chore.key !== 'string' || !names.has(chore.assignee) || typeof chore.title !== 'string' || !date(chore.dueDate) || (chore.status && !statuses.has(chore.status)) || !instant(chore.createdAt)) throw new Error('each chore needs a key, a member assignee, a title and a date');
+    if (!chore || typeof chore.key !== 'string' || !names.has(chore.assignee) || typeof chore.title !== 'string' || !date(chore.dueDate) || (chore.status && !statuses.has(chore.status)) || !instant(chore.createdAt) || (chore.reworkReason !== undefined && (chore.status !== 'needs_rework' || typeof chore.reworkReason !== 'string'))) throw new Error('each chore needs a key, a member assignee, a title and a date');
   }
   const payoutKeys = new Set<string>();
   for (const payout of input.payouts ?? []) {
@@ -116,8 +120,10 @@ export function startSeedServer(config: { dbPath: string }): Server {
         const status = chore.status ?? 'todo';
         const reward = chore.rewardCents ?? null;
         const at = chore.createdAt ?? now;
-        db.prepare('INSERT INTO chore (id, household_id, assignee_id, title, description, due_date, reward_cents, status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
-          .run(id, householdId, members[chore.assignee].id, chore.title, chore.description ?? null, chore.dueDate, reward, status, at, at);
+        db.prepare('INSERT INTO chore (id, household_id, assignee_id, title, description, due_date, reward_cents, status, rework_reason, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)')
+          .run(id, householdId, members[chore.assignee].id, chore.title, chore.description ?? null, chore.dueDate, reward, status, chore.reworkReason ?? null, at, at);
+        // The review queue orders by when work was submitted, which the app records as a transition.
+        if (status === 'pending_verification') db.prepare("INSERT INTO chore_transition (chore_id, actor_id, from_status, to_status, created_at) VALUES (?, ?, 'todo', 'pending_verification', ?)").run(id, members[chore.assignee].id, at);
         if (status === 'verified' && reward) db.prepare('INSERT INTO earning (id, chore_id, household_id, child_id, amount_cents, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(randomUUID(), id, householdId, members[chore.assignee].id, reward, at);
         chores[chore.key] = id;
       }
