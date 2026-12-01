@@ -10,8 +10,10 @@ dangerouslyAllowAllBuilds: false
 # Removing this unused peer also removes its obsolete esbuild-based loader.
 overrides:
   'better-auth@1.7.14>drizzle-kit': '-'
-  # ESLint still requests v10; v11 fixes GHSA-g3hv-75wg-m249.
-  'minimatch@10.2.6': '11.0.3'
+  # ESLint still requests v10; 11.0.9 fixes GHSA-g3hv-75wg-m249, GHSA-cf2h-pxjq-68xw, GHSA-c859-jr93-m5j4, and GHSA-hqmv-qgp3-jx75.
+  'minimatch@10.2.6': '11.0.9'
+  # ESLint still resolves 7.0.6 under ^7.0.6; 7.1.1 fixes GHSA-ghv9-86vm-4v8m.
+  'cross-spawn@7.0.6': '7.1.1'
 
 # esbuild validates and installs its platform-specific binary.
 allowBuilds:
