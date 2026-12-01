@@ -2,7 +2,7 @@ import { closeSync, openSync, unlinkSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import Database from 'better-sqlite3';
 import { provisionIdentity, migrate } from './identity';
-import { isManagedEmail } from './managed-children';
+import { isManagedEmail } from './managed-email';
 
 type Config = { dbPath: string; origin: string; secret: string };
 type Input = { name: string; email: string; password: string; household: string };
