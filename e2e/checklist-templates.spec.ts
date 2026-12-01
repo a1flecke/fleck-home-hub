@@ -1,16 +1,20 @@
+// e2e-isolation: fresh-households
 import { randomUUID } from 'node:crypto';
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { freshHousehold, signInAs, type SeededMember } from './support/households';
 import { settle } from './support/navigation';
 import { pageModule } from './support/modules';
 
 const origin = 'http://127.0.0.1:4173';
 
-async function signIn(page: Page, user = 'parent') {
-  const response = await page.request.post('/api/auth/sign-in/email', {
-    headers: { origin },
-    data: { email: `${user}@example.test`, password: `synthetic-${user}-password` }
-  });
-  expect(response.status()).toBe(200);
+/** A parent, a child and a disabled parent, so lists and templates start empty in every test. */
+const templateHousehold = () => freshHousehold({
+  name: 'Template household',
+  members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }, { name: 'Disabled Expense Parent', role: 'parent', disabled: true }]
+});
+
+async function signIn(page: Page, member: SeededMember) {
+  await signInAs(page, member);
 }
 
 async function createSource(page: Page, title: string) {
@@ -42,6 +46,7 @@ function fields(form: Locator) {
 
 for (const javaScriptEnabled of [true, false]) {
   test(`a parent reuses a packing template on a phone (JavaScript ${javaScriptEnabled})`, async ({ browser }, testInfo) => {
+  const household = await templateHousehold();
     const context = await browser.newContext({ javaScriptEnabled, viewport: { width: 375, height: 812 } });
     const suffix = randomUUID().slice(0, 6);
     const title = `Weekend packing ${suffix}`;
@@ -51,7 +56,7 @@ for (const javaScriptEnabled of [true, false]) {
     const contents = 'Coats\nToothbrushes\nWater bottles\nChargers\nCards';
     try {
       const page = await context.newPage();
-      await signIn(page);
+      await signIn(page, household.members['Sample Parent']);
       const listUrl = await createSource(page, title);
       await saveTemplate(page, title);
       const edit = page.getByRole('form', { name: 'Edit template', exact: true });
@@ -125,12 +130,13 @@ for (const javaScriptEnabled of [true, false]) {
 }
 
 test('private templates and preview data stay within active parent households', async ({ browser, page }) => {
+  const household = await templateHousehold();
   const suffix = randomUUID().slice(0, 6);
   const listTitle = `Shared packing ${suffix}`;
   const title = `Private reusable packing ${suffix}`;
   const description = `Private reminders ${suffix}`;
   const item = `Private surprise ${suffix}`;
-  await signIn(page);
+  await signIn(page, household.members['Sample Parent']);
   const listUrl = await createSource(page, listTitle);
   const editUrl = await saveTemplate(page, listTitle);
   const edit = page.getByRole('form', { name: 'Edit template', exact: true });
@@ -151,8 +157,8 @@ test('private templates and preview data stay within active parent households', 
   const childContext = await browser.newContext(), outsiderContext = await browser.newContext(), anonymousContext = await browser.newContext();
   try {
     const child = await childContext.newPage(), outsider = await outsiderContext.newPage();
-    await signIn(child, 'kid');
-    await signIn(outsider, 'other-parent');
+    await signIn(child, household.members['Sample Kid']);
+    await signIn(outsider, (await freshHousehold({ members: [{ name: 'Other Parent', role: 'parent' }] })).members['Other Parent']);
     expect((await anonymousContext.request.get('/lists/templates', { maxRedirects: 0 })).status()).toBe(303);
     for (const url of ['/lists/templates', editUrl, copyUrl.href]) {
       for (const requester of [child, outsider]) {
@@ -183,10 +189,7 @@ test('private templates and preview data stay within active parent households', 
     expect(outsideCopy.status()).toBe(409);
     expect(await outsideCopy.json()).toMatchObject({ type: 'failure', status: 409 });
 
-    const disabled = await anonymousContext.request.post('/api/auth/sign-in/email', {
-      headers: { origin }, data: { email: 'disabled-expense@example.test', password: 'synthetic-disabled-expense-password' }
-    });
-    expect(disabled.status()).toBe(401);
+    await signInAs(anonymousContext, household.members['Disabled Expense Parent']);
     expect((await anonymousContext.request.get(editUrl, { maxRedirects: 0 })).status()).toBe(303);
   } finally {
     await Promise.all([childContext.close(), outsiderContext.close(), anonymousContext.close()]);
@@ -194,8 +197,9 @@ test('private templates and preview data stay within active parent households', 
 });
 
 test('stale previews survive rejection and an identical HTTP retry creates only one checklist', async ({ page, browser }) => {
+  const household = await templateHousehold();
   const title = `Packing review ${randomUUID().slice(0, 6)}`;
-  await signIn(page);
+  await signIn(page, household.members['Sample Parent']);
   await createSource(page, title);
   const editUrl = await saveTemplate(page, title);
   await page.getByRole('link', { name: 'Use this template', exact: true }).click();
@@ -208,7 +212,7 @@ test('stale previews survive rejection and an identical HTTP retry creates only 
   const otherContext = await browser.newContext();
   try {
     const other = await otherContext.newPage();
-    await signIn(other);
+    await signIn(other, household.members['Sample Parent']);
     const sessionCookie = async (p: Page) => (await p.context().cookies()).find(cookie => cookie.name.endsWith('session_token'))?.value;
     expect(await sessionCookie(other)).toBeTruthy();
     expect(await sessionCookie(page)).toBeTruthy();
@@ -265,14 +269,15 @@ async function beforeHydration(page: Page, path: string, modulePattern: string |
 }
 
 test('template edits and fresh-list fields entered before hydration survive submission', async ({ page, browser }) => {
+  const household = await templateHousehold();
   const title = `Hydration packing ${randomUUID().slice(0, 6)}`;
-  await signIn(page);
+  await signIn(page, household.members['Sample Parent']);
   await createSource(page, title);
   const editUrl = await saveTemplate(page, title);
   const editContext = await browser.newContext(), copyContext = await browser.newContext();
   try {
     const early = await editContext.newPage();
-    await signIn(early);
+    await signIn(early, household.members['Sample Parent']);
     const name = early.getByLabel('Template name'), description = early.getByLabel('Description (optional)');
     const contents = early.getByLabel('Items, one per line');
     const removePanel = early.getByText('Remove template', { exact: true });
@@ -292,7 +297,7 @@ test('template edits and fresh-list fields entered before hydration survive subm
     await expect(choice).toContainText('Change while loading');
     const href = await choice.getByRole('link', { name: 'Use this template', exact: true }).getAttribute('href');
     const copy = await copyContext.newPage();
-    await signIn(copy);
+    await signIn(copy, household.members['Sample Parent']);
     await beforeHydration(copy, href!, pageModule('lists/copy/**'), async () => {
       await copy.getByLabel('Description (optional)').fill('Phone draft');
       await copy.getByLabel('Target date (optional)').fill('2099-11-30');

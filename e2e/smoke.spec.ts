@@ -1,4 +1,6 @@
+// e2e-isolation: fresh-households
 import { expect, test } from '@playwright/test';
+import { freshHousehold } from './support/households';
 import { pageModule } from './support/modules';
 import { hydrated, settle } from './support/navigation';
 
@@ -12,6 +14,7 @@ test('sign-in cannot submit before hydration', async ({ browser }) => {
 });
 
 test('sign-in preserves credentials typed before hydration and signs in', async ({ page }) => {
+  const parent = (await freshHousehold({ members: [{ name: 'Sample Parent', role: 'parent' }] })).members['Sample Parent'];
   let release!: () => void, requested!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
   const blocked = new Promise<void>(resolve => { requested = resolve; });
@@ -22,13 +25,13 @@ test('sign-in preserves credentials typed before hydration and signs in', async 
     await blocked;
     const email = page.getByLabel('Email');
     const password = page.getByLabel('Password');
-    await email.fill('parent@example.test');
-    await password.fill('synthetic-parent-password');
+    await email.fill(parent.email);
+    await password.fill(parent.password);
     await expect(page.getByRole('button', { name: 'Sign in' })).toBeDisabled();
     release();
     await hydrated(page);
-    await expect(email).toHaveValue('parent@example.test');
-    await expect(password).toHaveValue('synthetic-parent-password');
+    await expect(email).toHaveValue(parent.email);
+    await expect(password).toHaveValue(parent.password);
     await page.getByRole('button', { name: 'Sign in' }).click();
     await expect(page.getByText('Parent dashboard')).toBeVisible({ timeout: 5000 });
   } finally {
@@ -72,9 +75,12 @@ test('shared display and sign-in are usable on a narrow screen', async ({ page }
 });
 
 test('parent and child sessions enforce access at the API', async ({ page }) => {
+  const household = await freshHousehold({ members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
+  const parent = household.members['Sample Parent'];
+  const kid = household.members['Sample Kid'];
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(parent.email);
+  await page.getByLabel('Password').fill(parent.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('Parent dashboard')).toBeVisible({ timeout: 5000 });
   const dashboard = await page.reload();
@@ -91,8 +97,8 @@ test('parent and child sessions enforce access at the API', async ({ page }) => 
   await expect(page.getByRole('heading', { name: 'Welcome home' })).toBeVisible();
   await page.getByRole('link', { name: 'Sign in' }).click();
   await settle(page);
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(kid.email);
+  await page.getByLabel('Password').fill(kid.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByText('Your day', { exact: true })).toBeVisible({ timeout: 5000 });
   await expect(page.getByText('Add a chore', { exact: true })).toHaveCount(0);

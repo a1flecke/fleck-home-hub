@@ -1,10 +1,15 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { settle } from './support/navigation';
+import { freshHousehold, type SeededMember } from './support/households';
 
-async function signIn(page: Page, email = 'parent@example.test', password = 'synthetic-parent-password') {
+/** A parent and a child, so meals, shared dinners and groceries start empty in every test. */
+const mealHousehold = () => freshHousehold({ name: 'Meal household', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
+
+async function signIn(page: Page, member: SeededMember) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
 }
 
@@ -13,12 +18,13 @@ function day(page: Page, date: string) {
 }
 
 test('a parent plans, adds, moves and removes meals across a seven-day week', async ({ page }, testInfo) => {
+  const household = await mealHousehold();
   const stamp = Date.now();
   const first = `Planner first dinner ${stamp}`;
   const second = `Planner second dinner ${stamp}`;
   const weekDate = '2099-10-04';
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page);
+  await signIn(page, household.members['Sample Parent']);
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await page.goto(`/meals?date=${weekDate}`);
 
@@ -82,10 +88,11 @@ test('a parent plans, adds, moves and removes meals across a seven-day week', as
 
 for (const javaScriptEnabled of [true, false]) {
   test(`weekly planning recovery, move confirmation and removal work with JavaScript ${javaScriptEnabled ? 'on' : 'off'}`, async ({ page, browser }, testInfo) => {
+  const household = await mealHousehold();
     const stamp = Date.now();
     const title = `Planner recovery dinner ${stamp} ${javaScriptEnabled}`;
     const weekDate = '2099-09-06';
-    await signIn(page);
+    await signIn(page, household.members['Sample Parent']);
     await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
     const context = await browser.newContext({ javaScriptEnabled, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
     try {
@@ -115,6 +122,7 @@ for (const javaScriptEnabled of [true, false]) {
 }
 
 test('a child sees only shared meals in the weekly view and anonymous requests are rejected', async ({ page, browser }) => {
+  const household = await mealHousehold();
   const stamp = Date.now();
   const shared = `Planner shared dinner ${stamp}`;
   const privateMeal = `Planner private dinner ${stamp}`;
@@ -122,7 +130,7 @@ test('a child sees only shared meals in the weekly view and anonymous requests a
   const weekDate = '2099-11-01';
   const anonymous = await page.request.get(`/meals?date=${weekDate}`, { maxRedirects: 0 });
   expect(anonymous.status()).toBe(303);
-  await signIn(page);
+  await signIn(page, household.members['Sample Parent']);
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
 
   await page.goto(`/meals?date=${weekDate}&plan=1`);
@@ -144,7 +152,7 @@ test('a child sees only shared meals in the weekly view and anonymous requests a
   const childContext = await browser.newContext({ viewport: { width: 375, height: 812 } });
   try {
     const child = await childContext.newPage();
-    await signIn(child, 'kid@example.test', 'synthetic-kid-password');
+    await signIn(child, household.members['Sample Kid']);
     await expect(child.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
     await child.goto(`/meals?date=${weekDate}`);
     await expect(child.getByRole('heading', { name: `Meals for ${weekDate}` })).toBeVisible();

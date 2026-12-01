@@ -1,6 +1,11 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { freshHousehold, signInAs, type SeededMember } from './support/households';
+
+/** A parent and a child, so every test starts with an empty calendar and inbox. */
+const homeHousehold = () => freshHousehold({ name: 'Sample household', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
 
 function articleByTitle(page: Page, title: string) {
   return page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) });
@@ -19,10 +24,10 @@ function householdLocalDate(timezone: string) {
   return `${part('year')}-${part('month')}-${part('day')}`;
 }
 
-async function signInAsParent(page: Page) {
+async function signInAsParent(page: Page, parent: SeededMember) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(parent.email);
+  await page.getByLabel('Password').fill(parent.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
 }
@@ -45,14 +50,15 @@ async function createCalendarEvent(page: Page, form: Record<string, string>) {
 }
 
 test('parent creates and edits an event and schedules an inbox item', async ({ page }, testInfo) => {
+  const household = await homeHousehold();
   const eventTitle = `Synthetic calendar walk ${testInfo.repeatEachIndex}`;
   const updatedTitle = `Synthetic walk updated ${testInfo.repeatEachIndex}`;
   const inboxTitle = `Synthetic dentist ${testInfo.repeatEachIndex}`;
   const updatedInboxTitle = `Synthetic dentist visit ${testInfo.repeatEachIndex}`;
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await page.getByRole('link', { name: 'Family calendar' }).click();
@@ -134,11 +140,12 @@ test('parent creates and edits an event and schedules an inbox item', async ({ p
 });
 
 test('pre-hydration event edits survive hydration and are saved', async ({ page, browser }, testInfo) => {
+  const household = await homeHousehold();
   const title = `Hydration calendar event ${testInfo.repeatEachIndex}`;
   const updatedTitle = `Edited before hydration ${testInfo.repeatEachIndex}`;
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   const created = await page.request.post('/calendar?/saveEvent', { form: { title, date: '2099-07-01', allDay: 'on' }, headers: { origin: 'http://127.0.0.1:4173' } });
@@ -188,9 +195,10 @@ test('pre-hydration event edits survive hydration and are saved', async ({ page,
 });
 
 test('calendar view and inbox owner selections survive delayed hydration', async ({ page, browser }, testInfo) => {
+  const household = await homeHousehold();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   const existing = await page.request.post('/calendar?/addInbox', {
@@ -221,13 +229,14 @@ test('calendar view and inbox owner selections survive delayed hydration', async
 });
 
 test('calendar routes reject anonymous, child, disabled and cross-origin requests', async ({ page, browser }) => {
+  const household = await homeHousehold();
   const headers = { origin: 'http://127.0.0.1:4173' };
   const form = { title: 'Forged event', date: '2099-08-01', allDay: 'on' };
   const anonymous = await page.request.post('/calendar?/saveEvent', { form, headers, maxRedirects: 0 });
   expect(await anonymous.json()).toMatchObject({ type: 'redirect', status: 303, location: '/sign-in' });
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
   const child = await page.request.post('/calendar?/saveEvent', { form, headers });
@@ -239,17 +248,18 @@ test('calendar routes reject anonymous, child, disabled and cross-origin request
   expect(response.headers()['cache-control']).toContain('no-store');
   const disabledContext = await browser.newContext();
   try {
-    const login = await disabledContext.request.post('http://127.0.0.1:4173/api/auth/sign-in/email', { headers, data: { email: 'disabled-grocery@example.test', password: 'synthetic-disabled-grocery-password' } });
-    expect(login.status()).toBe(401);
+    const disabled = await freshHousehold({ members: [{ name: 'Active Parent', role: 'parent' }, { name: 'Disabled Kid', role: 'kid', disabled: true }] });
+    await signInAs(disabledContext, disabled.members['Disabled Kid']);
     expect((await disabledContext.request.get('http://127.0.0.1:4173/calendar', { maxRedirects: 0 })).status()).toBe(303);
   } finally { await disabledContext.close(); }
 });
 
 test('calendar event creation works without JavaScript', async ({ page, browser }, testInfo) => {
+  const household = await homeHousehold();
   const title = `No script calendar event ${testInfo.repeatEachIndex}`;
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
@@ -267,10 +277,11 @@ test('calendar event creation works without JavaScript', async ({ page, browser 
 });
 
 test('invalid event retains entered details for correction', async ({ page }, testInfo) => {
+  const household = await homeHousehold();
   const title = `Synthetic appointment ${testInfo.repeatEachIndex}`;
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   await page.goto('/calendar?date=2099-10-01&view=day');
@@ -291,8 +302,9 @@ test('invalid event retains entered details for correction', async ({ page }, te
 });
 
 test('calendar navigation shifts by view, keeps the date and works from the keyboard', async ({ page }, testInfo) => {
+  const household = await homeHousehold();
   await page.setViewportSize({ width: 375, height: 812 });
-  await signInAsParent(page);
+  await signInAsParent(page, household.members['Sample Parent']);
   await page.goto('/calendar?date=2028-01-31&view=month');
   const nav = page.getByRole('navigation', { name: 'Calendar navigation' });
   await expect(page.getByRole('heading', { name: 'January 2028' })).toBeVisible();
@@ -347,7 +359,8 @@ test('calendar navigation shifts by view, keeps the date and works from the keyb
 });
 
 test('calendar navigation works without JavaScript at mobile width', async ({ page, browser }) => {
-  await signInAsParent(page);
+  const household = await homeHousehold();
+  await signInAsParent(page, household.members['Sample Parent']);
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   try {
     const noScript = await context.newPage();
@@ -389,14 +402,15 @@ test('calendar navigation works without JavaScript at mobile width', async ({ pa
 });
 
 test('a child can navigate the calendar but sees no management controls', async ({ page }, testInfo) => {
+  const household = await homeHousehold();
   const index = testInfo.repeatEachIndex;
   const date = addDays('2094-08-11', index);
   const title = `Synthetic kid calendar ${index}`;
-  await signInAsParent(page);
+  await signInAsParent(page, household.members['Sample Parent']);
   await createCalendarEvent(page, { title, date, allDay: 'on' });
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: "Sample Kid's My Day" })).toBeVisible();
   await page.goto(`/calendar?date=${date}&view=week`);
@@ -423,8 +437,9 @@ function expectCalendarContext(page: Page, date: string, view: string) {
 }
 
 test('month previews drill into the day agenda where actions keep context', async ({ page }, testInfo) => {
+  const household = await homeHousehold();
   const title = `Synthetic month event ${testInfo.repeatEachIndex}`;
-  await signInAsParent(page);
+  await signInAsParent(page, household.members['Sample Parent']);
   await page.goto('/calendar?date=2088-04-15&view=month');
   const addEvent = page.locator('details').filter({ has: page.getByText('Add an event', { exact: true }) });
   await addEvent.getByText('Add an event', { exact: true }).click();
@@ -461,6 +476,7 @@ test('month previews drill into the day agenda where actions keep context', asyn
 });
 
 test('week view groups occurrences by weekday, all-day first, with agenda actions', async ({ page }, testInfo) => {
+  const household = await homeHousehold();
   const index = testInfo.repeatEachIndex;
   const sunday = weekStart(addDays('2089-05-01', index * 7));
   const tuesday = addDays(sunday, 2);
@@ -469,7 +485,7 @@ test('week view groups occurrences by weekday, all-day first, with agenda action
   const morning = `Synthetic week morning ${index}`;
   const evening = `Synthetic week evening ${index}`;
   const updated = `Synthetic week updated ${index}`;
-  await signInAsParent(page);
+  await signInAsParent(page, household.members['Sample Parent']);
   await createCalendarEvent(page, { title: allDay, date: sunday, allDay: 'on' });
   await createCalendarEvent(page, { title: morning, date: sunday, startTime: '09:00', endTime: '10:00' });
   await createCalendarEvent(page, { title: evening, date: tuesday, startTime: '18:00', endTime: '19:00' });
@@ -497,12 +513,13 @@ test('week view groups occurrences by weekday, all-day first, with agenda action
 });
 
 test('recurring day agenda offers occurrence and series cancellation', async ({ page }, testInfo) => {
+  const household = await homeHousehold();
   const index = testInfo.repeatEachIndex;
   const date = addDays(weekStart('2096-09-06'), index * 28);
   const nextWeek = addDays(date, 7);
   const laterWeek = addDays(date, 14);
   const title = `Synthetic recurring series ${index}`;
-  await signInAsParent(page);
+  await signInAsParent(page, household.members['Sample Parent']);
   await createCalendarEvent(page, { title, date, allDay: 'on', weekday: '0' });
   await page.goto(`/calendar?date=${date}&view=day`);
   const event = articleByTitle(page, title);
@@ -524,6 +541,7 @@ test('recurring day agenda offers occurrence and series cancellation', async ({ 
 });
 
 test('month grid bounds desktop previews and the mobile agenda shows every event', async ({ page }, testInfo) => {
+  const household = await homeHousehold();
   const index = testInfo.repeatEachIndex;
   const year = 2090 + index;
   const date = `${year}-06-15`;
@@ -536,7 +554,7 @@ test('month grid bounds desktop previews and the mobile agenda shows every event
     `Synthetic month 11 ${index}`,
   ];
   const laterTitle = `Synthetic month later ${index}`;
-  await signInAsParent(page);
+  await signInAsParent(page, household.members['Sample Parent']);
   await createCalendarEvent(page, { title: titles[0], date, allDay: 'on' });
   for (let offset = 0; offset < 4; offset += 1) {
     const start = String(8 + offset).padStart(2, '0');
@@ -570,11 +588,12 @@ test('month grid bounds desktop previews and the mobile agenda shows every event
 });
 
 test('month links reach the day agenda without JavaScript', async ({ page, browser }, testInfo) => {
+  const household = await homeHousehold();
   const index = testInfo.repeatEachIndex;
   const year = 2095 + index;
   const date = `${year}-07-14`;
   const title = `Synthetic no script month ${index}`;
-  await signInAsParent(page);
+  await signInAsParent(page, household.members['Sample Parent']);
   await createCalendarEvent(page, { title, date, allDay: 'on' });
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   try {

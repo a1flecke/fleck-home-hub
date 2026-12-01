@@ -1,17 +1,14 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Locator, type Page } from '@playwright/test';
+import { freshHousehold, signInAs, type SeededMember } from './support/households';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
 
-async function signInAsBulk(page: Page, key: string) {
-  const origin = 'http://127.0.0.1:4173';
-  const login = await page.request.post(`${origin}/api/auth/sign-in/email`, {
-    headers: { origin },
-    data: {
-      email: `grocery-parent-${key}@example.test`,
-      password: `synthetic-grocery-parent-${key}-password`
-    }
-  });
-  expect(login.status(), 'the bulk-grocery fixture signed in').toBe(200);
+/** A parent and a child in a household with an empty grocery list, for every test. */
+const bulkHousehold = () => freshHousehold({ name: 'Bulk grocery household', members: [{ name: 'Bulk Grocery Parent', role: 'parent' }, { name: 'Bulk Grocery Kid', role: 'kid' }] });
+
+async function signInAsBulk(page: Page, member: SeededMember) {
+  await signInAs(page, member);
 }
 
 async function openBulk(page: Page) {
@@ -39,6 +36,7 @@ async function showBought(page: Page) {
 }
 
 test('a member pastes a list, corrects an uncertain line, skips a match and adds the rest', async ({ page }, testInfo) => {
+  const household = await bulkHousehold();
   const stamp = Date.now();
   const milk = `Synthetic bulk milk ${stamp}`;
   const bread = `Synthetic bulk bread ${stamp}`;
@@ -46,7 +44,7 @@ test('a member pastes a list, corrects an uncertain line, skips a match and adds
   const rice = `Synthetic bulk rice ${stamp}`;
   const salt = `Salt to taste ${stamp}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signInAsBulk(page, 'bulk-a');
+  await signInAsBulk(page, household.members['Bulk Grocery Parent']);
   await page.goto('/groceries');
   await page.screenshot({ path: testInfo.outputPath('bulk-link-mobile.png'), fullPage: true });
 
@@ -97,11 +95,12 @@ test('a member pastes a list, corrects an uncertain line, skips a match and adds
 });
 
 test('a matching item added in another session rejects the batch and preserves the review edits', async ({ page, browser }) => {
+  const household = await bulkHousehold();
   const stamp = Date.now();
   const rice = `Synthetic conflict bulk rice ${stamp}`;
   const apples = `Synthetic conflict bulk apples ${stamp}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signInAsBulk(page, 'bulk-b');
+  await signInAsBulk(page, household.members['Bulk Grocery Parent']);
   await openBulk(page);
   const review = await pasteAndReview(page, [`2 cups ${rice}`, `3 ${apples}`]);
   const riceLine = lineGroup(review, `2 cups ${rice}`);
@@ -111,7 +110,7 @@ test('a matching item added in another session rejects the batch and preserves t
   const otherContext = await browser.newContext({ viewport: { width: 375, height: 812 } });
   try {
     const other = await otherContext.newPage();
-    await signInAsBulk(other, 'bulk-b');
+    await signInAsBulk(other, household.members['Bulk Grocery Parent']);
     const primarySession = (await page.context().cookies()).find(cookie => cookie.name === 'better-auth.session_token');
     const otherSession = (await otherContext.cookies()).find(cookie => cookie.name === 'better-auth.session_token');
     expect(Boolean(primarySession && otherSession && primarySession.value !== otherSession.value), 'the browsers have distinct authenticated sessions').toBe(true);
@@ -145,11 +144,12 @@ test('a matching item added in another session rejects the batch and preserves t
 });
 
 test('bulk review and confirmation work without JavaScript for an active child', async ({ page, browser }) => {
+  const household = await bulkHousehold();
   const stamp = Date.now();
   const rice = `Synthetic native bulk rice ${stamp}`;
   const basil = `Synthetic native bulk basil ${stamp}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signInAsBulk(page, 'bulk-kid');
+  await signInAsBulk(page, household.members['Bulk Grocery Kid']);
 
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   try {
@@ -169,11 +169,12 @@ test('bulk review and confirmation work without JavaScript for an active child',
 });
 
 test('pasted text and review edits survive delayed hydration and are submitted', async ({ page, browser }) => {
+  const household = await bulkHousehold();
   const stamp = Date.now();
   const rice = `Synthetic hydrated bulk rice ${stamp}`;
   const apples = `Synthetic hydrated bulk apples ${stamp}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signInAsBulk(page, 'bulk-live');
+  await signInAsBulk(page, household.members['Bulk Grocery Parent']);
 
   const context = await browser.newContext({ storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
   let releaseFirst!: () => void, releaseSecond!: () => void, firstRequest!: () => void, secondRequest!: () => void;
@@ -221,11 +222,12 @@ test('pasted text and review edits survive delayed hydration and are submitted',
 });
 
 for (const javaScriptEnabled of [true, false]) test(`invalid bulk review values stay editable (JavaScript ${javaScriptEnabled ? 'on' : 'off'})`, async ({ page, browser }) => {
+  const household = await bulkHousehold();
   const stamp = Date.now();
   const rice = `Synthetic validated bulk rice ${stamp}`;
   const corrected = `Synthetic corrected bulk rice ${stamp}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signInAsBulk(page, 'bulk-a');
+  await signInAsBulk(page, household.members['Bulk Grocery Parent']);
   await openBulk(page);
 
   const context = await browser.newContext({ javaScriptEnabled, storageState: await page.context().storageState(), viewport: { width: 375, height: 812 } });
@@ -256,10 +258,11 @@ for (const javaScriptEnabled of [true, false]) test(`invalid bulk review values 
 });
 
 test('cancelling a reviewed list returns to the grocery list without saving', async ({ page }) => {
+  const household = await bulkHousehold();
   const stamp = Date.now();
   const rice = `Synthetic cancelled bulk rice ${stamp}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signInAsBulk(page, 'bulk-a');
+  await signInAsBulk(page, household.members['Bulk Grocery Parent']);
   await openBulk(page);
   const review = await pasteAndReview(page, [`2 cups ${rice}`]);
   await expect(lineGroup(review, `2 cups ${rice}`)).toBeVisible();
@@ -273,10 +276,11 @@ test('cancelling a reviewed list returns to the grocery list without saving', as
 });
 
 test('live refresh and parent bought-item cleanup still work after a bulk addition', async ({ page, browser }) => {
+  const household = await bulkHousehold();
   const stamp = Date.now();
   const rice = `Synthetic live bulk rice ${stamp}`;
   await page.setViewportSize({ width: 375, height: 812 });
-  await signInAsBulk(page, 'bulk-live');
+  await signInAsBulk(page, household.members['Bulk Grocery Parent']);
   await page.clock.install();
   await page.goto('/groceries');
   await expect(page.getByText('Live updates on.')).toBeVisible();

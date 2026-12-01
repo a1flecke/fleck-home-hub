@@ -1,19 +1,47 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { freshHousehold, signInAs, type SeededHousehold, type SeededMember } from './support/households';
 
 const origin = 'http://127.0.0.1:4173';
+const pad = (value: number, width: number) => String(value).padStart(width, '0');
 
-async function signIn(page: Page, email: string, password: string, heading: string) {
+/**
+ * A household with a bounded history: 60 completed chores, review and overdue work, 25 payments
+ * (one already corrected) for History Kid, and a sibling whose chore and payment must stay private.
+ */
+function historyHousehold(): Promise<SeededHousehold> {
+  const chores = [
+    ...Array.from({ length: 60 }, (_, offset) => ({ key: `completed-${pad(offset + 1, 3)}`, assignee: 'History Kid', title: `History completed ${pad(offset + 1, 3)}`, dueDate: '2025-06-01', rewardCents: 100, status: 'verified' as const, createdAt: new Date(Date.UTC(2026, 0, 1, 0, 0, offset + 1)).toISOString() })),
+    ...Array.from({ length: 3 }, (_, offset) => ({ key: `pending-${offset + 1}`, assignee: 'History Kid', title: `History pending ${offset + 1}`, dueDate: '2020-01-01', rewardCents: 100, status: 'pending_verification' as const })),
+    ...Array.from({ length: 4 }, (_, offset) => ({ key: `overdue-${offset + 1}`, assignee: 'History Kid', title: `History overdue ${offset + 1}`, dueDate: '2020-01-01', rewardCents: 50 })),
+    { key: 'sibling-private', assignee: 'History Sibling', title: 'History sibling private chore', dueDate: '2025-06-01', rewardCents: 999, status: 'verified' as const }
+  ];
+  const payouts = [
+    ...Array.from({ length: 25 }, (_, index) => ({ key: `payout-${pad(index, 2)}`, child: 'History Kid', actor: 'History Parent', amountCents: 100, paidDate: `2024-01-${pad(index + 1, 2)}`, note: index === 2 ? 'Synthetic older payment' : `Synthetic payment ${index + 1}`, createdAt: new Date(Date.UTC(2024, 0, 1, 0, 0, index)).toISOString() })),
+    { key: 'sibling-payout', child: 'History Sibling', actor: 'History Parent', amountCents: 500, paidDate: '2024-01-01', note: 'Sibling private payment', createdAt: '2024-01-01T00:00:00.000Z' }
+  ];
+  return freshHousehold({
+    name: 'History household',
+    members: [{ name: 'History Parent', role: 'parent' }, { name: 'History Kid', role: 'kid' }, { name: 'History Sibling', role: 'kid' }],
+    chores,
+    payouts,
+    reversals: [{ payout: 'payout-00', actor: 'History Parent', reason: 'Synthetic older correction', createdAt: '2024-02-01T00:00:00.000Z' }]
+  });
+}
+
+async function signIn(page: Page, member: SeededMember, heading: string) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: heading })).toBeVisible();
 }
 
 test('schedule and historical correction forms preserve edits made before hydration', async ({ page, browser }) => {
-  await signIn(page, 'history-parent@example.test', 'synthetic-history-parent-password', 'Hello, History Parent');
+  const household = await historyHousehold();
+  await signIn(page, household.members['History Parent'], 'Hello, History Parent');
   const payments = await page.getByRole('article', { name: 'Earnings for History Kid' }).getByRole('link', { name: /payments/ }).getAttribute('href');
   const seriesContext = await browser.newContext({ storageState: await page.context().storageState() });
   let releaseSeries!: () => void;
@@ -78,8 +106,9 @@ test('schedule and historical correction forms preserve edits made before hydrat
 });
 
 test('parent pages through bounded chore and payment history and corrects an older payment', async ({ page, browser }, testInfo) => {
+  const household = await historyHousehold();
   await page.setViewportSize({ width: 375, height: 812 });
-  await signIn(page, 'history-parent@example.test', 'synthetic-history-parent-password', 'Hello, History Parent');
+  await signIn(page, household.members['History Parent'], 'Hello, History Parent');
   await expect(page.getByRole('link', { name: /3 submissions are waiting for review/ })).toBeVisible();
   await page.getByRole('link', { name: 'Chore history' }).click();
   await settle(page);
@@ -144,7 +173,7 @@ test('parent pages through bounded chore and payment history and corrects an old
 
   await page.goto('/dashboard');
   await page.getByRole('button', { name: 'Sign out' }).click();
-  await signIn(page, 'history-kid@example.test', 'synthetic-history-kid-password', "History Kid's My Day");
+  await signIn(page, household.members['History Kid'], "History Kid's My Day");
   const kidDashboard = await page.request.get('/dashboard');
   const kidHtml = await kidDashboard.text();
   expect(kidHtml).toContain('History completed 060');
@@ -181,15 +210,16 @@ test('history routes reject anonymous and disabled sessions', async ({ page, bro
   expect(anonymous.headers()['location']).toBe('/sign-in');
   const context = await browser.newContext();
   try {
-    const login = await context.request.post(`${origin}/api/auth/sign-in/email`, { headers: { origin }, data: { email: 'disabled-grocery@example.test', password: 'synthetic-disabled-grocery-password' } });
-    expect(login.status()).toBe(401);
+    const disabled = await freshHousehold({ members: [{ name: 'Active Parent', role: 'parent' }, { name: 'Disabled Kid', role: 'kid', disabled: true }] });
+    await signInAs(context, disabled.members['Disabled Kid']);
     expect((await context.request.get('/chores/history', { maxRedirects: 0 })).status()).toBe(303);
     expect((await context.request.get('/earnings/not-a-household-child', { maxRedirects: 0 })).status()).toBe(303);
   } finally { await context.close(); }
 });
 
 test('a parent review on a child-filtered history page keeps the child filter', async ({ page }) => {
-  await signIn(page, 'history-parent@example.test', 'synthetic-history-parent-password', 'Hello, History Parent');
+  const household = await historyHousehold();
+  await signIn(page, household.members['History Parent'], 'Hello, History Parent');
   await page.goto('/chores/history?scope=review');
   await page.getByRole('navigation', { name: 'Filter by child' }).getByRole('link', { name: 'History Kid', exact: true }).click();
   await settle(page);
@@ -205,7 +235,8 @@ test('a parent review on a child-filtered history page keeps the child filter', 
 });
 
 test('a child can finish work from the history page they reach from My Day', async ({ page, browser }) => {
-  await signIn(page, 'history-kid@example.test', 'synthetic-history-kid-password', "History Kid's My Day");
+  const household = await historyHousehold();
+  await signIn(page, household.members['History Kid'], "History Kid's My Day");
   await page.goto('/chores/history?scope=overdue');
   await expect(page.getByRole('heading', { name: 'My chore history' })).toBeVisible();
   const overdue = page.getByRole('article').filter({ hasText: 'History overdue 4' });
@@ -218,9 +249,9 @@ test('a child can finish work from the history page they reach from My Day', asy
   await expect(page.getByRole('article').filter({ hasText: 'History overdue 4' }).getByRole('button')).toHaveCount(0);
 
   // A child still cannot review work, and cannot submit a sibling's chore, from this route.
-  const forgedReview = await page.request.post('/chores/history?/transition&scope=review&page=1', { form: { id: 'history-pending-3', action: 'verify' }, headers: { origin }, maxRedirects: 0 });
+  const forgedReview = await page.request.post('/chores/history?/transition&scope=review&page=1', { form: { id: household.chores['pending-3'], action: 'verify' }, headers: { origin }, maxRedirects: 0 });
   expect(forgedReview.status()).toBe(400);
-  const forgedSibling = await page.request.post('/chores/history?/transition&scope=overdue&page=1', { form: { id: 'history-sibling-private', action: 'submit' }, headers: { origin }, maxRedirects: 0 });
+  const forgedSibling = await page.request.post('/chores/history?/transition&scope=overdue&page=1', { form: { id: household.chores['sibling-private'], action: 'submit' }, headers: { origin }, maxRedirects: 0 });
   expect(forgedSibling.status()).toBe(400);
 
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
@@ -234,7 +265,8 @@ test('a child can finish work from the history page they reach from My Day', asy
 });
 
 test('schedule changes on a later page stay on that page', async ({ page }) => {
-  await signIn(page, 'history-parent@example.test', 'synthetic-history-parent-password', 'Hello, History Parent');
+  const household = await historyHousehold();
+  await signIn(page, household.members['History Parent'], 'Hello, History Parent');
   await page.goto('/chores/series');
   await page.getByText('Add a recurring chore', { exact: true }).click();
   const assignee = await page.locator('form[action="?/series"]').first().getByRole('combobox', { name: 'Recurring assigned child' }).inputValue();

@@ -4,7 +4,7 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { createAuth, migrate } from '../src/lib/server/identity';
-import { createInvitation, listHouseholdAccess, redeemInvitation, revokeInvitation } from '../src/lib/server/invitations';
+import { createInvitation, invitationSlots, listHouseholdAccess, redeemInvitation, revokeInvitation } from '../src/lib/server/invitations';
 
 const secret = 'synthetic-invitation-test-secret-over-32-characters';
 const origin = 'http://localhost:3000';
@@ -149,9 +149,13 @@ it('bounds simultaneous invitation redemption work', async () => {
   const first = redeemInvitation(db, config, token, input);
   const second = redeemInvitation(db, config, token, input);
   const third = redeemInvitation(db, config, token, input);
+  // At most two workers run at once; the third waits for a slot instead of being refused, then
+  // loses to the one-use rule like the second.
+  expect(invitationSlots.state()).toEqual({ active: 2, waiting: 1 });
   const results = await Promise.allSettled([first, second, third]);
-  expect(results[2]).toMatchObject({ status: 'rejected', reason: { message: 'Too many invitation attempts' } });
   expect(results.filter((result) => result.status === 'fulfilled')).toHaveLength(1);
+  expect(results.filter((result) => result.status === 'rejected').map((result) => (result as PromiseRejectedResult).reason.message)).not.toContain('Too many invitation attempts');
+  expect(invitationSlots.state()).toEqual({ active: 0, waiting: 0 });
 });
 
 it('preserves invitation and membership integrity through backup and restoration', async () => {

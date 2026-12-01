@@ -1,11 +1,16 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
 import { hydrated, settle } from './support/navigation';
 import { pageModule } from './support/modules';
+import { freshHousehold, type SeededMember } from './support/households';
 
-async function signIn(page: Page, role: 'parent' | 'payout-kid') {
+/** A parent and one child, so balances and payments start from zero in every test. */
+const payoutHousehold = (child: string) => freshHousehold({ name: 'Payout household', members: [{ name: 'Payout Parent', role: 'parent' }, { name: child, role: 'kid' }] });
+
+async function signIn(page: Page, member: SeededMember) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill(`${role}@example.test`);
-  await page.getByLabel('Password').fill(`synthetic-${role}-password`);
+  await page.getByLabel('Email').fill(member.email);
+  await page.getByLabel('Password').fill(member.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: /hello|my day/i })).toBeVisible();
 }
@@ -18,10 +23,10 @@ async function signOut(page: Page) {
 for (const javaScriptEnabled of [true, false]) test(`a stale payment form keeps its details when another payment changes the balance (JavaScript ${javaScriptEnabled ? 'on' : 'off'})`, async ({ page, browser }, testInfo) => {
   const title = `Synthetic stale payment ${javaScriptEnabled} ${testInfo.repeatEachIndex}`;
   const note = `Synthetic cash payment ${javaScriptEnabled} ${testInfo.repeatEachIndex}`;
-  const childAccount = javaScriptEnabled
-    ? { name: 'Stale Payout On Kid', email: 'stale-payout-on@example.test', password: 'synthetic-stale-payout-on-password' }
-    : { name: 'Stale Payout Off Kid', email: 'stale-payout-off@example.test', password: 'synthetic-stale-payout-off-password' };
-  await signIn(page, 'parent');
+  const household = await payoutHousehold(javaScriptEnabled ? 'Stale Payout On Kid' : 'Stale Payout Off Kid');
+  const parent = household.members['Payout Parent'];
+  const childAccount = household.members[javaScriptEnabled ? 'Stale Payout On Kid' : 'Stale Payout Off Kid'];
+  await signIn(page, parent);
   await page.getByText('Add a chore', { exact: true }).click();
   const choreForm = page.locator('form[action="?/create"]');
   await choreForm.getByLabel('Chore title', { exact: true }).fill(title);
@@ -40,7 +45,7 @@ for (const javaScriptEnabled of [true, false]) test(`a stale payment form keeps 
   await chore.getByRole('button', { name: 'Mark complete' }).click();
   await expect(chore.getByText('Waiting for parent verification')).toBeVisible();
   await signOut(page);
-  await signIn(page, 'parent');
+  await signIn(page, parent);
   await chore.getByRole('button', { name: 'Verify' }).click();
   await expect(chore.getByText('Approved! You earned $5.00!')).toBeVisible();
   const context = await browser.newContext({ javaScriptEnabled, storageState: await page.context().storageState() });
@@ -92,7 +97,8 @@ const cents = (text: string) => {
 const money = (amount: number) => `$${(amount / 100).toFixed(2)}`;
 
 test('dashboard preserves form edits made before hydration', async ({ page, browser }) => {
-  await signIn(page, 'parent');
+  const household = await payoutHousehold('Sample Kid');
+  await signIn(page, household.members['Payout Parent']);
   const context = await browser.newContext({ storageState: await page.context().storageState() });
   let release!: () => void;
   let blocked!: () => void;
@@ -131,10 +137,13 @@ test('dashboard preserves form edits made before hydration', async ({ page, brow
 
 test('a verified chore can be partially paid and the child sees the remaining amount', async ({ page, browser }, testInfo) => {
   const title = `Payment chore ${testInfo.repeatEachIndex}`;
+  const household = await payoutHousehold('Payout Kid');
+  const parent = household.members['Payout Parent'];
+  const kid = household.members['Payout Kid'];
   await page.setViewportSize({ width: 375, height: 812 });
   const anonymous = await page.request.post('/dashboard?/payout', { form: { child: 'forged', amount: '1.00', date: '2026-11-01', requestId: 'anonymous' }, headers: { origin: 'http://127.0.0.1:4173' }, maxRedirects: 0 });
   expect(await anonymous.json()).toMatchObject({ type: 'redirect', status: 303, location: '/sign-in' });
-  await signIn(page, 'parent');
+  await signIn(page, parent);
   await page.getByText('Payday schedule', { exact: true }).click();
   const paydayForm = page.locator('form[action="?/payday"]');
   const payday = '2099-01-01';
@@ -152,11 +161,11 @@ test('a verified chore can be partially paid and the child sees the remaining am
   const chore = page.getByRole('article').filter({ hasText: title });
   await expect(chore).toBeVisible();
   await signOut(page);
-  await signIn(page, 'payout-kid');
+  await signIn(page, kid);
   await chore.getByRole('button', { name: 'Mark complete' }).click();
   await expect(chore.getByText('Waiting for parent verification')).toBeVisible();
   await signOut(page);
-  await signIn(page, 'parent');
+  await signIn(page, parent);
   await chore.getByRole('button', { name: 'Verify' }).click();
   await expect(chore.getByText('Approved! You earned $5.00!')).toBeVisible();
   const delayedContext = await browser.newContext({ storageState: await page.context().storageState() });
@@ -221,7 +230,7 @@ test('a verified chore can be partially paid and the child sees the remaining am
     expect(await entry.locator('form[action="?/reversePayout"]').evaluate(form => Object.fromEntries(new FormData(form as HTMLFormElement)))).toMatchObject({ id: payoutId, reason: 'Synthetic correction' });
   } finally { releaseCorrection(); await correctionHydration.close(); }
   await signOut(page);
-  await signIn(page, 'payout-kid');
+  await signIn(page, kid);
   const childEarnings = page.getByRole('article', { name: 'Earnings for Payout Kid' });
   await expect(childEarnings.getByText(/^Verified earnings owed:/)).toHaveText(`Verified earnings owed: ${money(owedBefore - 200)}`);
   await childEarnings.getByRole('link', { name: 'See my payment history' }).click();
@@ -240,7 +249,7 @@ test('a verified chore can be partially paid and the child sees the remaining am
   const childPayday = await page.request.post('/dashboard?/payday', { form: { anchor: payday, cadence: '7' }, headers: { origin: 'http://127.0.0.1:4173' } });
   expect(childPayday.status()).not.toBe(200);
   await signOut(page);
-  await signIn(page, 'parent');
+  await signIn(page, parent);
   const correction = page.getByRole('article', { name: 'Earnings for Payout Kid' });
   await correction.getByText('Correct this payment').click();
   await correction.getByLabel('Correction reason').fill('   ');

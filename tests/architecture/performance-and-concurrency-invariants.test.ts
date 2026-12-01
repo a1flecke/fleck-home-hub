@@ -41,6 +41,8 @@ export function performanceAndConcurrencyFindings(sources: {
   runtime: string;
   bootstrap: string;
   householdAccess: string;
+  invitations?: string;
+  onboarding?: string;
 }): string[] {
   const findings: string[] = [];
 
@@ -93,9 +95,23 @@ export function performanceAndConcurrencyFindings(sources: {
     findings.push('bootstrap.ts must enable SQLite WAL mode (db.pragma("journal_mode = WAL"))');
   }
 
+  // At most two disable workers at once; a disable over the limit waits for a slot (bounded) rather
+  // than being refused, and the slot is always released.
   const disableBody = extractFunction(sources.householdAccess, 'disableMember');
-  if (!disableBody || !/activeDisables\s*>=\s*2/.test(disableBody) || !/finally\s*\{[\s\S]*?activeDisables--/.test(disableBody)) {
-    findings.push('household-access.ts disableMember must enforce a concurrent worker cap and decrement in finally');
+  if (!/memberDisableSlots\s*=\s*createSlotLimiter\(\s*2\s*,/.test(sources.householdAccess)
+    || !disableBody || !/memberDisableSlots\.tryAcquire\(\)\s*\?\?\s*await\s+memberDisableSlots\.acquire\(\)/.test(disableBody) || !/finally\s*\{[\s\S]*?release\(\)/.test(disableBody)) {
+    findings.push('household-access.ts disableMember must take a slot from a 2-slot createSlotLimiter and release it in finally');
+  }
+  for (const [file, source, limiter, fn] of [
+    ['invitations.ts', sources.invitations, 'invitationSlots', 'redeemInvitation'],
+    ['onboarding.ts', sources.onboarding, 'provisioningSlots', 'runOnboardingProvisioning']
+  ] as const) {
+    if (source === undefined) continue;
+    const body = extractFunction(source, fn);
+    if (!new RegExp(`${limiter}\\s*=\\s*createSlotLimiter\\(\\s*2\\s*,`).test(source) || !body
+      || !new RegExp(`${limiter}\\.tryAcquire\\(\\)\\s*\\?\\?\\s*await\\s+${limiter}\\.acquire\\(\\)`).test(body) || !/finally\s*\{[\s\S]*?release\(\)/.test(body)) {
+      findings.push(`${file} ${fn} must take a slot from a 2-slot createSlotLimiter and release it in finally`);
+    }
   }
 
   return findings;
@@ -111,7 +127,9 @@ it('enforces read-only generation fast path, batched hot queries, WAL mode, and 
     groceries: readFileSync('src/lib/server/groceries.ts', 'utf8'),
     runtime: readFileSync('src/lib/server/runtime.ts', 'utf8'),
     bootstrap: readFileSync('src/lib/server/bootstrap.ts', 'utf8'),
-    householdAccess: readFileSync('src/lib/server/household-access.ts', 'utf8')
+    householdAccess: readFileSync('src/lib/server/household-access.ts', 'utf8'),
+    invitations: readFileSync('src/lib/server/invitations.ts', 'utf8'),
+    onboarding: readFileSync('src/lib/server/onboarding.ts', 'utf8')
   })).toEqual([]);
 });
 
@@ -131,7 +149,12 @@ it('detects regressions across preload, N+1 queries, WAL mode, and worker caps (
     groceries: 'function weekIngredientRefs() { return meals.flatMap(m => mealIngredientRefs(db, h, m.id).refs); }',
     runtime: "db.pragma('foreign_keys = ON');",
     bootstrap: "db.pragma('foreign_keys = ON');",
-    householdAccess: 'export async function disableMember() { return new Worker(); }'
+    householdAccess: 'export async function disableMember() { return new Worker(); }',
+    // The pattern this replaced: refusing over the cap instead of waiting for a slot.
+    invitations: "let activeRedemptions = 0;\nexport async function redeemInvitation() { if (activeRedemptions >= 2) throw new Error('Too many'); activeRedemptions++; try { return 1; } finally { activeRedemptions--; } }",
+    onboarding: 'export async function runOnboardingProvisioning() { return new Worker(); }'
   });
-  expect(broken).toHaveLength(11);
+  expect(broken).toHaveLength(13);
+  expect(broken).toContain('invitations.ts redeemInvitation must take a slot from a 2-slot createSlotLimiter and release it in finally');
+  expect(broken).toContain('onboarding.ts runOnboardingProvisioning must take a slot from a 2-slot createSlotLimiter and release it in finally');
 });

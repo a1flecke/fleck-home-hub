@@ -4,12 +4,14 @@ import { Worker } from 'node:worker_threads';
 import { listMembers } from './household-access';
 import { isManagedEmail } from './managed-children';
 import workerSource from './invitation-worker.js?raw';
+import { createSlotLimiter } from './slot-limiter';
 
 type Role = 'parent' | 'kid';
 type Input = { name: string; email: string; password: string };
 type Config = { secret: string; origin: string };
 const digest = (token: string) => createHash('sha256').update(token).digest('hex');
-let activeRedemptions = 0;
+/** At most two redemption workers at once; more wait for a slot (bounded) instead of being refused. */
+export const invitationSlots = createSlotLimiter(2, { waitMs: 10_000, maxWaiting: 20 });
 
 export function createInvitation(db: Database.Database, actorId: string, householdId: string, role: Role, replaceParentId?: string | null) {
   if (role !== 'parent' && role !== 'kid') throw new Error('Invalid role');
@@ -51,8 +53,7 @@ export async function redeemInvitation(db: Database.Database, config: Config, to
   // writer lock. Redemption still rechecks authorization inside its transaction.
   const usable = db.prepare("SELECT 1 FROM household_invitation i JOIN active_membership m ON m.user_id = i.created_by AND m.household_id = i.household_id AND m.role = 'parent' WHERE i.token_hash = ? AND i.consumed_at IS NULL AND i.revoked_at IS NULL AND i.expires_at > ?").get(digest(token), Date.now());
   if (!usable) throw new Error('Invalid invitation');
-  if (activeRedemptions >= 2) throw new Error('Too many invitation attempts');
-  activeRedemptions++;
+  const release = invitationSlots.tryAcquire() ?? await invitationSlots.acquire();
   try { return await new Promise((resolve, reject) => {
     const worker = new Worker(workerSource, {
       eval: true,
@@ -72,7 +73,7 @@ export async function redeemInvitation(db: Database.Database, config: Config, to
     worker.on('message', (message) => { if (typeof message === 'string') result = message; });
     worker.on('error', () => reject(new Error('Invitation could not be accepted')));
     worker.on('exit', (code) => { if (code === 0 && result) resolve(result); else reject(new Error('Invitation could not be accepted')); });
-  }); } finally { activeRedemptions--; }
+  }); } finally { release(); }
 }
 
 function requireParent(db: Database.Database, actorId: string, householdId: string) {

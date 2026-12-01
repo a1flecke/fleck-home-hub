@@ -1,12 +1,16 @@
+// e2e-isolation: fresh-households
 import { expect, test, type Page } from '@playwright/test';
-import { freshHousehold, signInAs } from './support/households';
+import { freshHousehold, signInAs, type SeededMember } from './support/households';
 import { settle } from './support/navigation';
 import { pageModule } from './support/modules';
 
-async function signInParent(page: Page) {
+/** A parent and a child, so every test starts with no recurring chores or missed dates. */
+const homeHousehold = () => freshHousehold({ name: 'Sample household', members: [{ name: 'Sample Parent', role: 'parent' }, { name: 'Sample Kid', role: 'kid' }] });
+
+async function signInParent(page: Page, parent: SeededMember) {
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(parent.email);
+  await page.getByLabel('Password').fill(parent.password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: /hello|my day/i })).toBeVisible();
 }
@@ -34,7 +38,8 @@ async function createSeries(page: Page, name: string, startDate: string) {
 }
 
 test('a parent reviews and resolves individual missed dates using native forms', async ({ page, browser }, testInfo) => {
-  await signInParent(page);
+  const household = await homeHousehold();
+  await signInParent(page, household.members['Sample Parent']);
   const title = `Recovery journey ${testInfo.repeatEachIndex}`;
   const neighbor = 'Before ' + title;
   await createSeries(page, neighbor, dateOffset(-3));
@@ -83,8 +88,8 @@ test('a parent reviews and resolves individual missed dates using native forms',
   await page.goto('/dashboard');
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('kid@example.test');
-  await page.getByLabel('Password').fill('synthetic-kid-password');
+  await page.getByLabel('Email').fill(household.members['Sample Kid'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: /hello|my day/i })).toBeVisible();
   const occurrence = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).filter({ hasText: `Due ${dateOffset(-2)}` });
@@ -93,8 +98,8 @@ test('a parent reviews and resolves individual missed dates using native forms',
   await expect(occurrence.getByText('Waiting for parent verification')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await page.goto('/sign-in');
-  await page.getByLabel('Email').fill('parent@example.test');
-  await page.getByLabel('Password').fill('synthetic-parent-password');
+  await page.getByLabel('Email').fill(household.members['Sample Parent'].email);
+  await page.getByLabel('Password').fill(household.members['Sample Parent'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: /hello|my day/i })).toBeVisible();
   await occurrence.getByRole('button', { name: 'Verify' }).click();
@@ -102,7 +107,8 @@ test('a parent reviews and resolves individual missed dates using native forms',
 });
 
 test('recovery keeps edits through delayed hydration and a rejected submission', async ({ page }, testInfo) => {
-  await signInParent(page);
+  const household = await homeHousehold();
+  await signInParent(page, household.members['Sample Parent']);
   const title = 'Recovery hydration ' + testInfo.repeatEachIndex;
   const date = dateOffset(-2);
   await createSeries(page, title, date);

@@ -9,18 +9,20 @@ import { expect, it } from 'vitest';
 //
 // Ratchet: every spec must carry the marker or be listed in LEGACY_SHARED_SPECS. A new spec cannot
 // be added to the legacy list, and a migrated spec must be removed from it, so the list only shrinks.
+// The legacy list is now empty. ONE_TIME_SETUP_SPECS is the one reasoned exception.
 
 export const ISOLATION_MARKER = '// e2e-isolation: fresh-households';
 
 /** Specs still built on shared seeded households. Remove an entry when its spec is migrated. */
-export const LEGACY_SHARED_SPECS = [
-  'bulk-groceries.spec.ts', 'calendar-import.spec.ts', 'calendar.spec.ts', 'checklist-event-prep.spec.ts', 'checklist-templates.spec.ts',
-  'chore-edit.spec.ts', 'chore-week.spec.ts', 'chores.spec.ts', 'dashboard-calendar.spec.ts', 'display-pairing.spec.ts', 'display.spec.ts',
-  'expenses.spec.ts', 'family-checklists.spec.ts', 'family-dinners.spec.ts', 'family-readiness.spec.ts',
-  'household-invitations.spec.ts', 'kid-my-day.spec.ts', 'meal-planner.spec.ts', 'member-disable.spec.ts',
-  'my-day-history.spec.ts', 'onboarding.spec.ts', 'payouts.spec.ts', 'plan-again.spec.ts', 'pwa.spec.ts', 'recovery.spec.ts',
-  'recurring-schedule.spec.ts', 'sessions.spec.ts', 'smoke.spec.ts', 'verification-inbox.spec.ts'
-];
+export const LEGACY_SHARED_SPECS: readonly string[] = [];
+
+/**
+ * Specs that cannot use fresh households because they exercise first-run setup. The setup code
+ * and the first household can be claimed once per database, so the spec runs against its own
+ * blank server (`scripts/e2e-onboarding-server.ts`, port 4174), not the shared fixture, and it
+ * cannot repeat in one server. Do not add a spec here for any other reason.
+ */
+export const ONE_TIME_SETUP_SPECS: readonly string[] = ['onboarding.spec.ts'];
 
 const seededEmail = /['"`][\w.+-]+@example\.test['"`]/;
 const seededPassword = /['"`]synthetic-[\w-]*password['"`]/;
@@ -59,7 +61,7 @@ function walk(directory: string, suffix: string): string[] {
 
 it('keeps isolated specs off shared seeded accounts and ratchets the legacy list', () => {
   const specs = Object.fromEntries(readdirSync('e2e').filter(name => name.endsWith('.spec.ts')).map(name => [name, readFileSync(join('e2e', name), 'utf8')]));
-  expect(isolationFindings(specs, LEGACY_SHARED_SPECS)).toEqual([]);
+  expect(isolationFindings(specs, [...LEGACY_SHARED_SPECS, ...ONE_TIME_SETUP_SPECS])).toEqual([]);
 });
 
 it('runs the marked specs twice in CI', () => {
