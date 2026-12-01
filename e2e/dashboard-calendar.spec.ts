@@ -28,7 +28,7 @@ async function signIn(page: Page, member: SeededMember, heading: string) {
 
 async function createEvent(page: Page, form: Record<string, string>) {
   const response = await page.request.post('/calendar?/saveEvent', { form, headers: { origin } });
-  expect(await response.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await response.json()).toMatchObject({ type: 'redirect', status: 303 });
 }
 
 test('parent creates an event in the calendar and finds it on My Day', async ({ page }, testInfo) => {

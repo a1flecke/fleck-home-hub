@@ -24,7 +24,7 @@ async function createEvent(page: Page, title: string, date: string, repeats = fa
     data: form.toString()
   });
   expect(response.status()).toBe(200);
-  expect(await response.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await response.json()).toMatchObject({ type: 'redirect', status: 303 });
 }
 
 async function createList(page: Page, title: string, shared = false) {

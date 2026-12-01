@@ -29,7 +29,7 @@ export const actions = {
     const form = await request.formData();
     try {
       const { revoked } = await revokeAccountSession(auth, request.headers, String(form.get('id') ?? ''));
-      return { message: revoked ? 'That device was signed out.' : 'That session is already gone.' };
+      return { ok: true, message: revoked ? 'That device was signed out.' : 'That session is already gone.' };
     } catch (error) { return failure(error); }
   },
   revokeOthers: async ({ request }) => {
@@ -37,6 +37,6 @@ export const actions = {
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     try { await revokeOtherAccountSessions(auth, request.headers); }
     catch (error) { return failure(error); }
-    return { message: 'All other devices were signed out.' };
+    return { ok: true, message: 'All other devices were signed out.' };
   }
 } satisfies Actions;

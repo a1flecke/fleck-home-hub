@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import type { PageData } from './$types';
-  let { data, form }: { data: PageData; form: { message?: string; invitationLink?: string; role?: 'parent' | 'kid' } | null } = $props();
+  let { data, form }: { data: PageData; form: { ok?: boolean; message?: string; invitationLink?: string; role?: 'parent' | 'kid' } | null } = $props();
 </script>
 <svelte:head><title>Household access · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-3xl px-5 py-8">
@@ -12,7 +12,7 @@
   {#if data.households.length > 1}
     <form method="GET" class="mt-5"><label>Household <select name="household" class="rounded-xl border p-3">{#each data.households as household (household.id)}<option value={household.id} selected={household.id === data.householdId}>{household.name}</option>{/each}</select></label><button class="ml-2 rounded-xl border px-4 py-3">Show household</button></form>
   {/if}
-  {#if form?.message}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">{form.message}</p>{/if}
+  {#if form?.message}<p role={form.ok ? 'status' : 'alert'} class={form.ok ? 'mt-4 rounded-xl bg-teal-50 p-4' : 'mt-4 rounded-xl bg-rose-50 p-4'}>{form.message}</p>{/if}
   <section class="mt-6 rounded-2xl bg-white p-5 shadow-sm"><h2 class="text-xl font-bold">People with access</h2>
     <ul>{#each data.members.filter((member) => member.disabledAt === null) as member (member.id)}<li class="mt-4"><p>{member.name} · {member.role === 'parent' ? 'Parent' : 'Child'}{member.id === data.currentUserId ? ' (you)' : ''}</p>
       {#if member.id !== data.currentUserId}<details class="mt-2"><summary class="cursor-pointer rounded-xl border border-red-800 px-4 py-3">Disable access for {member.name}</summary><p class="mt-2">{member.name} will immediately lose access to this household, even if they are signed in. Chores, earnings and history stay. If this is their only household, they will be signed out on all devices. They keep access to any other household they belong to. This cannot be undone here.</p><form method="POST" action="?/disable&household={encodeURIComponent(data.householdId)}" class="mt-2"><input type="hidden" name="member" value={member.id} /><button class="rounded-xl bg-red-800 px-4 py-3 font-bold text-white">Confirm disable {member.name}</button></form></details>{/if}</li>{/each}</ul>

@@ -46,7 +46,7 @@ function fullDate(date: string) {
 
 async function createCalendarEvent(page: Page, form: Record<string, string>) {
   const response = await page.request.post('/calendar?/saveEvent', { form, headers: { origin: 'http://127.0.0.1:4173' } });
-  expect(await response.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await response.json()).toMatchObject({ type: 'redirect', status: 303 });
 }
 
 test('parent creates and edits an event and schedules an inbox item', async ({ page }, testInfo) => {
@@ -85,7 +85,7 @@ test('parent creates and edits an event and schedules an inbox item', async ({ p
   await event.getByLabel('Start time').fill('15:00');
   await event.getByLabel('End time').fill('14:00');
   await event.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByRole('status')).toContainText('Unable to save event');
+  await expect(page.getByRole('alert')).toContainText('Unable to save event');
   await waitForHydration(page);
   await expect(event.getByLabel('Event title')).toHaveValue(updatedTitle);
   await event.getByLabel('End time').fill('16:00');
@@ -104,7 +104,7 @@ test('parent creates and edits an event and schedules an inbox item', async ({ p
   await item.getByLabel('Inbox title').fill('   ');
   await expect(item.getByLabel('Inbox title')).toHaveValue('   ');
   await item.getByRole('button', { name: 'Save item' }).click();
-  await expect(page.getByRole('status')).toContainText('Unable to save item');
+  await expect(page.getByRole('alert')).toContainText('Unable to save item');
   await waitForHydration(page);
   await expect(item.getByLabel('Inbox title')).toHaveValue('   ');
   await item.getByLabel('Inbox title').fill(updatedInboxTitle);
@@ -117,7 +117,7 @@ test('parent creates and edits an event and schedules an inbox item', async ({ p
   await updated.getByLabel('Start time').fill('15:00');
   await updated.getByLabel('End time').fill('14:00');
   await updated.getByRole('button', { name: 'Schedule event' }).click();
-  await expect(page.getByRole('status')).toContainText('Unable to save event');
+  await expect(page.getByRole('alert')).toContainText('Unable to save event');
   await waitForHydration(page);
   await expect(updated.getByLabel('Event date')).toHaveValue('2099-03-08');
   await updated.getByLabel('End time').fill('16:00');
@@ -149,7 +149,7 @@ test('pre-hydration event edits survive hydration and are saved', async ({ page,
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   const created = await page.request.post('/calendar?/saveEvent', { form: { title, date: '2099-07-01', allDay: 'on' }, headers: { origin: 'http://127.0.0.1:4173' } });
-  expect(await created.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await created.json()).toMatchObject({ type: 'redirect', status: 303 });
   const context = await browser.newContext({ storageState: await page.context().storageState() });
   let release!: () => void;
   let blocked!: () => void;
@@ -205,7 +205,7 @@ test('calendar view and inbox owner selections survive delayed hydration', async
     form: { title: `Existing inbox item ${testInfo.repeatEachIndex}`, description: '', owner: '' },
     headers: { origin: 'http://127.0.0.1:4173' }
   });
-  expect(await existing.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await existing.json()).toMatchObject({ type: 'redirect', status: 303 });
   const context = await browser.newContext({ storageState: await page.context().storageState() });
   let release!: () => void, blocked!: () => void;
   const gate = new Promise<void>(resolve => { release = resolve; });
@@ -292,7 +292,7 @@ test('invalid event retains entered details for correction', async ({ page }, te
   await section.getByLabel('End time').fill('14:00');
   await section.getByLabel('Description (optional)').fill('Remember the forms');
   await section.getByRole('button', { name: 'Save event' }).click();
-  await expect(page.getByRole('status')).toContainText('Unable to save event');
+  await expect(page.getByRole('alert')).toContainText('Unable to save event');
   await expect(section.getByLabel('Event title')).toHaveValue(title);
   await expect(section.getByLabel('Description (optional)')).toHaveValue('Remember the forms');
   await expect(section.getByLabel('Start time')).toHaveValue('15:00');
@@ -463,7 +463,7 @@ test('month previews drill into the day agenda where actions keep context', asyn
   await event.getByLabel('Start time').fill('15:00');
   await event.getByLabel('End time').fill('14:00');
   await event.getByRole('button', { name: 'Save changes' }).click();
-  await expect(page.getByRole('status')).toContainText('Unable to save event');
+  await expect(page.getByRole('alert')).toContainText('Unable to save event');
   expectCalendarContext(page, '2088-04-15', 'day');
   await expect(event.getByLabel('Start time')).toHaveValue('15:00');
 

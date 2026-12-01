@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import type { PageData } from './$types';
-  type FormResult = { message: string };
+  type FormResult = { message: string; reworkError?: { id: string; reason: string } };
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
   const scopes = ['review', 'overdue', 'today', 'upcoming', 'later', 'rework', 'verified'] as const;
   const labels = { review: 'Waiting for review', overdue: 'Overdue', today: 'Due today', upcoming: 'Coming up', later: 'Later', rework: 'Needs rework', verified: 'Completed' } as const;
@@ -54,7 +54,7 @@
         {#if data.role === 'parent' && chore.status === 'pending_verification'}
           <form method="POST" action={transitionAction} class="mt-4 grid gap-3" aria-label={`Review ${chore.title}`}>
             <input type="hidden" name="id" value={chore.id} />
-            <label>Rework reason<input name="reason" maxlength="1000" class="mt-1 w-full rounded-lg border p-3" /></label>
+            <label>Rework reason<input name="reason" maxlength="1000" defaultValue={form?.reworkError?.id === chore.id ? form.reworkError.reason : ''} class="mt-1 w-full rounded-lg border p-3" /></label>
             <div class="flex flex-wrap gap-3"><button name="action" value="verify" class="rounded-xl bg-teal-700 px-4 py-3 font-bold text-white">Verify</button><button name="action" value="rework" class="rounded-xl border border-teal-700 px-4 py-3">Needs rework</button></div>
           </form>
         {:else if data.role === 'kid' && canSubmit(chore)}

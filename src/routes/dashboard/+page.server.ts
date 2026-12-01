@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { changeChore, createChore } from '../../lib/server/chores';
 import type { ChoreAction } from '../../lib/chores/domain';
+import { reviewReason } from '../../lib/chores/review';
 import { localDate } from '../../lib/chores/recurrence';
 import { generateOccurrences, activeSeriesCount, setHouseholdTimezone } from '../../lib/server/recurring';
 import { recordPayout, reversePayout, setPayday } from '../../lib/server/payouts';
@@ -52,6 +53,7 @@ export const load: PageServerLoad = async ({ request, url }) => {
   return {
     onboardingPending: Boolean(onboarding && onboarding !== 'complete'),
     showWelcome: onboarding === 'complete' && url.searchParams.get('welcome') === '1',
+    notice: url.searchParams.get('notice'),
     name, householdId, role, counts, sections, children, balances, pendingRewards: pendingRewardTotal(db, audience), today, timezone, payday, meals, dinnerDays, missingDinnerDays, dinnerEnd, upcomingEvents, preparations, activeSeries: role === 'parent' ? activeSeriesCount(db, householdId) : 0
   };
 };
@@ -65,8 +67,11 @@ export const actions: Actions = {
     const payoutError = { child: String(form.get('child') ?? ''), amount, date: String(form.get('date') ?? ''), note: String(form.get('note') ?? ''), requestId: String(form.get('requestId') ?? '') };
     if (!/^\d{1,7}(?:\.\d{1,2})?$/.test(amount)) return fail(400, { message: 'Enter a valid payment amount.', payoutError });
     try { recordPayout(db, userId, householdId, { childId: String(form.get('child') ?? ''), amountCents: Math.round(Number(amount) * 100), date: String(form.get('date') ?? ''), note: String(form.get('note') ?? ''), requestId: String(form.get('requestId') ?? '') }); }
-    catch (err) { return fail(400, { message: err instanceof Error && err.message === 'Payout date cannot be in the future' ? 'Choose a payment date on or before today.' : 'Unable to record payment. Check the amount and current balance, then try again.', payoutError }); }
-    return { message: 'Payment recorded.' };
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', payoutError });
+      return fail(400, { message: err instanceof Error && err.message === 'Payout date cannot be in the future' ? 'Choose a payment date on or before today.' : 'Unable to record payment. Check the amount and current balance, then try again.', payoutError });
+    }
+    return { ok: true, message: 'Payment recorded.' };
   },
   reversePayout: async ({ request }) => {
     const { db, userId, householdId, origin } = await member(request);
@@ -74,24 +79,33 @@ export const actions: Actions = {
     const form = await request.formData();
     const correctionError = { id: String(form.get('id') ?? ''), reason: String(form.get('reason') ?? '') };
     try { reversePayout(db, userId, householdId, correctionError.id, correctionError.reason); }
-    catch { return fail(400, { message: 'Unable to correct payment. Enter a reason and try again.', correctionError }); }
-    return { message: 'Payment correction recorded.' };
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', correctionError });
+      return fail(400, { message: 'Unable to correct payment. Enter a reason and try again.', correctionError });
+    }
+    return { ok: true, message: 'Payment correction recorded.' };
   },
   payday: async ({ request }) => {
     const { db, userId, householdId, origin } = await member(request);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     try { setPayday(db, userId, householdId, String(form.get('anchor') ?? ''), Number(form.get('cadence'))); }
-    catch { return fail(400, { message: 'Unable to save payday schedule.' }); }
-    return { message: 'Payday schedule saved.' };
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
+      return fail(400, { message: 'Unable to save payday schedule.' });
+    }
+    return { ok: true, message: 'Payday schedule saved.' };
   },
   timezone: async ({ request }) => {
     const { db, userId, householdId, origin } = await member(request);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     try { setHouseholdTimezone(db, userId, householdId, String(form.get('timezone') ?? '').trim()); }
-    catch { return fail(400, { message: 'Enter a valid household time zone.' }); }
-    return { message: 'Household time zone saved.' };
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
+      return fail(400, { message: 'Enter a valid household time zone.' });
+    }
+    return { ok: true, message: 'Household time zone saved.' };
   },
   create: async ({ request }) => {
     const { db, userId, householdId, origin } = await member(request);
@@ -103,17 +117,31 @@ export const actions: Actions = {
     const cents = reward ? Math.round(Number(reward) * 100) : null;
     try {
       createChore(db, userId, householdId, { title: String(form.get('title') ?? ''), description: String(form.get('description') ?? ''), assigneeId: String(form.get('assignee') ?? ''), dueDate: String(form.get('dueDate') ?? ''), rewardCents: cents });
-    } catch { return fail(400, { message: 'Unable to add chore. Check the details and try again.', createError }); }
-    return { message: 'Chore added.' };
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', createError });
+      return fail(400, { message: 'Unable to add chore. Check the details and try again.', createError });
+    }
+    redirect(303, '/dashboard?notice=created');
   },
   transition: async ({ request }) => {
     const { db, userId, householdId, origin } = await member(request);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     const action = String(form.get('action'));
+    const id = String(form.get('id') ?? '');
+    const reason = String(form.get('reason') ?? '');
+    const reworkError = action === 'rework' ? { id, reason } : undefined;
     if (!['submit', 'verify', 'rework'].includes(action)) return fail(400, { message: 'Invalid action.' });
-    try { changeChore(db, userId, householdId, String(form.get('id') ?? ''), action as ChoreAction, String(form.get('reason') ?? '')); }
-    catch { return fail(400, { message: action === 'rework' ? 'Enter a reason for returning this work.' : 'Unable to update this chore. Refresh and try again.' }); }
-    return { message: action === 'submit' ? 'Nice job! Waiting for a parent to check.' : 'Chore updated.' };
+    let explanation: string | undefined;
+    if (action === 'rework') {
+      try { explanation = reviewReason('rework', reason) ?? undefined; }
+      catch (err) { return fail(400, { message: err instanceof Error ? err.message : 'Enter a reason for returning this work.', reworkError }); }
+    }
+    try { changeChore(db, userId, householdId, id, action as ChoreAction, explanation); }
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', reworkError });
+      return fail(409, { message: 'Unable to update this chore. Refresh and try again.', reworkError });
+    }
+    return { ok: true, message: action === 'submit' ? 'Nice job! Waiting for a parent to check.' : 'Chore updated.' };
   }
 };

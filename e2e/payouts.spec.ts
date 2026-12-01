@@ -78,7 +78,7 @@ for (const javaScriptEnabled of [true, false]) test(`a stale payment form keeps 
     const competing = await page.request.post('/dashboard?/payout', { form: { child, amount: ((owed - 100) / 100).toFixed(2), date: '2026-11-01', note: 'Other tab', requestId: `stale-test-${javaScriptEnabled}-${testInfo.repeatEachIndex}` }, headers: { origin: 'http://127.0.0.1:4173' } });
     expect(await competing.json()).toMatchObject({ type: 'success', status: 200 });
     await form.getByRole('button', { name: 'Record payment' }).click();
-    await expect(stale.getByRole('status')).toContainText('Unable to record payment');
+    await expect(stale.getByRole('alert')).toContainText('Unable to record payment');
     await expect(form.getByLabel('Payment note')).toBeVisible();
     await expect(form.getByLabel('Payment note')).toHaveValue(note);
     await expect(form.getByLabel('Payment date')).toHaveValue('2026-11-01');
@@ -254,7 +254,7 @@ test('a verified chore can be partially paid and the child sees the remaining am
   await correction.getByText('Correct this payment').click();
   await correction.getByLabel('Correction reason').fill('   ');
   await correction.getByRole('button', { name: 'Record correction' }).click();
-  await expect(page.getByRole('status')).toContainText('Unable to correct payment');
+  await expect(page.getByRole('alert')).toContainText('Unable to correct payment');
   await expect(correction.getByLabel('Correction reason')).toBeVisible();
   await expect(correction.getByLabel('Correction reason')).toHaveValue('   ');
   const correctionContext = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
@@ -265,7 +265,7 @@ test('a verified chore can be partially paid and the child sees the remaining am
     await entry.getByText('Correct this payment').click();
     await entry.getByLabel('Correction reason').fill('   ');
     await entry.getByRole('button', { name: 'Record correction' }).click();
-    await expect(noScript.getByRole('status')).toContainText('Unable to correct payment');
+    await expect(noScript.getByRole('alert')).toContainText('Unable to correct payment');
     await expect(entry.getByLabel('Correction reason')).toBeVisible();
     await expect(entry.getByRole('textbox', { name: 'Correction reason' })).toHaveValue('   ');
     await entry.getByRole('textbox', { name: 'Correction reason' }).fill('Recorded by mistake');

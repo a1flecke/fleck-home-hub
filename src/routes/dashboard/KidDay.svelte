@@ -5,7 +5,7 @@
   import { eventTimeLabel, groupByDate, sortOccurrences } from '../../lib/calendar/presentation';
   import GettingReady from './GettingReady.svelte';
   import type { PageData } from './$types';
-  type FormResult = { message: string };
+  type FormResult = { ok?: boolean; message: string };
   type Chore = PageData['sections']['today']['items'][number];
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
   let child = $derived(data.balances[0]);
@@ -33,7 +33,7 @@
     <p class="mt-2 text-teal-50">{todayLabel()}</p>
     <p class="mt-3 text-teal-50">Here is what needs you today. Take it one step at a time.</p>
   </header>
-  {#if form?.message}<p role="status" class="mt-4 rounded-2xl bg-teal-50 p-4 text-teal-900">{form.message}</p>{/if}
+  {#if form?.message}<p role={form.ok ? 'status' : 'alert'} class={form.ok ? 'mt-4 rounded-2xl bg-teal-50 p-4 text-teal-900' : 'mt-4 rounded-2xl bg-rose-50 p-4'}>{form.message}</p>{/if}
 
   <GettingReady preparations={data.preparations} />
   <section aria-labelledby="family-dinners-heading" class="mt-6 rounded-3xl bg-white p-5 shadow-sm">
