@@ -2,7 +2,7 @@ import { afterEach, beforeEach, expect, it } from 'vitest';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { setupHub, type SetupRunner } from '../../scripts/pilot/setup';
+import { findMise, setupHub, type SetupRunner } from '../../scripts/pilot/setup';
 import { parseEnvFile } from '../../scripts/pilot/envfile.mjs';
 
 const host = 'mac.example.ts.net';
@@ -195,4 +195,18 @@ it('leaves a missing route for a completed install untouched', async () => {
   calls = [];
   await expect(invoke()).rejects.toThrow(/saved Tailscale Serve route is missing/);
   expect(calls.some(call => call.includes('--bg') || call[0] === 'open')).toBe(false);
+});
+
+it('findMise skips directories and non-executable files named mise', () => {
+  const dirEntry = join(home, 'dir-bin');
+  const nonExecDir = join(home, 'nonexec-bin');
+  const execDir = join(home, 'exec-bin');
+  mkdirSync(join(dirEntry, 'mise'), { recursive: true, mode: 0o755 });
+  mkdirSync(nonExecDir, { recursive: true });
+  writeFileSync(join(nonExecDir, 'mise'), '#!/bin/sh\n', { mode: 0o644 });
+  mkdirSync(execDir, { recursive: true });
+  const realMise = join(execDir, 'mise');
+  writeFileSync(realMise, '#!/bin/sh\n', { mode: 0o755 });
+  expect(findMise(`${dirEntry}:${nonExecDir}:${execDir}`)).toBe(realMise);
+  expect(() => findMise(`${dirEntry}:${nonExecDir}`)).toThrow(/Install mise/);
 });

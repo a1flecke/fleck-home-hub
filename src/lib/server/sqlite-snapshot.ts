@@ -38,6 +38,9 @@ export function stageSqliteSnapshot(destination: string) {
       finally { closeSync(file); }
       assertAvailable();
       linkSync(path, finalPath);
+      const dir = openSync(parent, 'r');
+      try { fsyncSync(dir); }
+      finally { closeSync(dir); }
     },
     cleanup() {
       rmSync(staging, { recursive: true, force: true });
