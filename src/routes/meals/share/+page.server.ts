@@ -31,7 +31,9 @@ export const actions = {
 
     const settings = db.prepare('SELECT timezone FROM household_settings WHERE household_id = ?').get(householdId) as { timezone: string } | undefined;
     const date = localDate(new Date(), settings?.timezone ?? 'America/Chicago');
-    const title = suppliedTitle.length >= 2 && suppliedTitle !== link.url ? suppliedTitle : link.suggestedTitle ?? '';
-    return { recipeDraft: { recipeUrl: link.url, title, date, submissionKey: randomUUID(), mode: 'recipeLink' } };
+    const useSuppliedTitle = suppliedTitle.length >= 2 && suppliedTitle !== link.url;
+    const title = useSuppliedTitle ? suppliedTitle : link.suggestedTitle ?? '';
+    const suggestedTitle = useSuppliedTitle ? '' : (link.suggestedTitle ?? '');
+    return { recipeDraft: { recipeUrl: link.url, title, suggestedTitle, date, submissionKey: randomUUID(), mode: 'recipeLink', recipeDetails: null } };
   }
 } satisfies Actions;

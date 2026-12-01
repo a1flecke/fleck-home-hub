@@ -2,7 +2,7 @@
   import Disclosure from '../../calendar/Disclosure.svelte';
 
   let { item, editable, archived, assignees, action, draft }: {
-    item: { id: string; name: string; completed: boolean; completedByName: string | null; completedAt: string | null; version: number; assignedTo: string | null; assigneeName: string | null; assigneeActive: boolean; canComplete: boolean };
+    item: { id: string; name: string; completed: boolean; completedByName: string | null; completedAt: string | null; completedAtLabel: string | null; version: number; assignedTo: string | null; assigneeName: string | null; assigneeActive: boolean; canComplete: boolean };
     editable: boolean;
     archived: boolean;
     assignees: { id: string; name: string }[];
@@ -20,9 +20,9 @@
       <p class="mt-1 break-words text-sm text-slate-600">
         {item.assigneeName ? `Assigned to ${item.assigneeName}${item.assigneeActive ? '' : ' (inactive)'}` : 'Unassigned'}
       </p>
-      {#if item.completed && item.completedAt}
+      {#if item.completed && item.completedAt && item.completedAtLabel}
         <p class="mt-1 text-xs text-slate-600">
-          {item.completedByName ?? 'Family member'} · <time datetime={item.completedAt}>{item.completedAt.slice(0, 16).replace('T', ' ')} UTC</time>
+          {item.completedByName ?? 'Family member'} · <time datetime={item.completedAt}>{item.completedAtLabel}</time>
         </p>
       {/if}
     </div>

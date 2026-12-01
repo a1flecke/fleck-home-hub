@@ -75,6 +75,14 @@ export const load: PageServerLoad = async ({ request, url }) => {
 };
 
 export const actions = {
+  edit: async ({ request }) => {
+    const { db, actor, householdId, origin, role } = await mealAccess(request);
+    if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });
+    const form = await request.formData(), value = fields(form);
+    try { mealCopySource(db, actor, householdId, value.sourceId); }
+    catch { return fail(400, { message: 'That meal is no longer available. Choose another recent meal.', copyError: value, gone: true }); }
+    return { copyDraft: value };
+  },
   preview: async ({ request }) => {
     const { db, actor, householdId, origin, role } = await mealAccess(request);
     if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });

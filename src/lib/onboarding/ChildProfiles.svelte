@@ -1,7 +1,7 @@
 <script lang="ts">
   import Disclosure from '../../routes/calendar/Disclosure.svelte';
   type Child = { id: string; name: string; username: string | null };
-  type Result = { childMessage?: string; childError?: string; childAction?: string; childId?: string; name?: string; username?: string; requestId?: string };
+  type Result = { childMessage?: string; childError?: string; childAction?: string; childId?: string; name?: string; username?: string; signInAttempted?: boolean; requestId?: string };
   let { children, form, requestId, addAction, renameAction, credentialsAction }: {
     children: Child[]; form?: Result | null; requestId: string; addAction: string; renameAction: string; credentialsAction: string;
   } = $props();
@@ -37,7 +37,7 @@
   <form aria-label="Add a child" method="POST" action={addAction} class="grid gap-3 rounded-2xl bg-teal-50 p-4">
     <input type="hidden" name="requestId" value={form?.requestId ?? requestId} />
     <label class="grid gap-1 font-medium">Child’s name<input name="name" required maxlength="100" defaultValue={addDraft?.name ?? ''} class="rounded-xl border border-gray-400 bg-white p-3" /></label>
-    <Disclosure expanded={Boolean(addDraft?.username)} class="grid gap-3">
+    <Disclosure expanded={Boolean(addDraft?.username || addDraft?.signInAttempted)} class="grid gap-3">
       <summary class="cursor-pointer font-semibold text-teal-900">Set up sign-in now</summary>
       <p class="mt-2 text-sm">Choose a username and password to share with your child. You can leave both blank and set them later.</p>
       <label class="mt-3 grid gap-1 font-medium">Username<input name="username" autocomplete="off" maxlength="32" autocapitalize="none" defaultValue={addDraft?.username ?? ''} class="rounded-xl border border-gray-400 bg-white p-3" /></label>

@@ -36,9 +36,11 @@ function context(url: URL, today: string) {
 }
 
 function amount(raw: string) {
-  const match = /^(\d{1,7})(?:\.(\d{1,2}))?$/.exec(raw.trim());
+  const match = /^(?:(\d{1,7})(?:\.(\d{1,2}))?|\.(\d{1,2}))$/.exec(raw.trim());
   if (!match) return 0;
-  return Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+  const whole = match[1] ?? '0';
+  const fraction = match[2] ?? match[3] ?? '';
+  return Number(whole) * 100 + Number(fraction.padEnd(2, '0'));
 }
 
 export const load: PageServerLoad = async ({ request, url }) => {

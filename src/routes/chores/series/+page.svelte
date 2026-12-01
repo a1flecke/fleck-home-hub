@@ -30,7 +30,7 @@
   let recurringTitle = $derived(newSeries?.title ?? '');
   let recurringDescription = $derived(newSeries?.description ?? '');
   let recurringEnd = $derived(newSeries?.endDate ?? '');
-  let recurringReward = $derived(newSeries?.reward ? Number(newSeries.reward) : undefined);
+  let recurringReward = $derived(newSeries?.reward ?? '');
   let recurringDays = $derived(newSeries?.weekdays ?? []);
   let recurringStart = $derived(newSeries?.startDate ?? data.today);
   const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];

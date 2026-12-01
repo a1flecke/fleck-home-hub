@@ -88,7 +88,7 @@ export const actions = {
     const input = { title: String(form.get('title') ?? ''), description: String(form.get('description') ?? ''), ownerId: String(form.get('owner') ?? '') }; const id = String(form.get('id') ?? '');
     try { if (id) updateUnscheduled(db, actor, householdId, id, input); else addUnscheduled(db, actor, householdId, input); }
     catch { return fail(400, { message: 'Unable to save item. Check the details and try again.', inboxError: { id, input } }); }
-    return { message: 'Item added.' };
+    return { message: id ? 'Item saved.' : 'Item added.' };
   },
   archive: async ({ request }) => {
     const { db, actor, householdId, origin, role } = await principal(request);

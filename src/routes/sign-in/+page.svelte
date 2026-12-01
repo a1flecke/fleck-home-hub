@@ -26,7 +26,7 @@
 </script>
 <svelte:head><title>Sign in · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-md px-6 py-12">
-  <a href={resolve('/')} class="text-teal-700">← Family display</a>
+  <a href={resolve('/display')} class="text-teal-700">← Family display</a>
   <h1 class="mt-8 text-3xl font-bold">Sign in</h1>
   <form onsubmit={submit} class="mt-8 grid gap-5">
     <label class="grid gap-2">Email <input name="email" type="email" autocomplete="username" required class="rounded-xl border border-gray-400 bg-white px-4 py-3" /></label>

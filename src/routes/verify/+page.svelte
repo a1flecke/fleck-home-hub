@@ -77,13 +77,13 @@
             <article class="mt-4 rounded-2xl bg-white p-5 shadow-sm" aria-label={`Review ${chore.title}`}>
               <h4 class="text-lg font-bold">{chore.title}</h4>
               {#if chore.description}<p class="mt-1">{chore.description}</p>{/if}
-              <p class="mt-2 text-sm">Due {chore.dueDate} · <strong>{chore.rewardCents === null ? 'No reward' : `${money(chore.rewardCents)} pending reward`}</strong></p>
+              <p class="mt-2 text-sm">Due {chore.dueDate} · <strong>{!chore.rewardCents ? 'No reward' : `${money(chore.rewardCents)} pending reward`}</strong></p>
               <p class="text-sm">Not yet earned until verified.</p>
               <form method="POST" action={'?/review&page=' + data.page + (data.childId ? '&child=' + encodeURIComponent(data.childId) : '')} class="mt-4 grid gap-3">
                 <input type="hidden" name="id" value={chore.id} />
                 <label>Reason for returning work <span class="text-sm">(required only when returning it)</span><textarea name="reason" maxlength="1000" bind:value={reasons[chore.id]} class="mt-1 block w-full rounded-lg border p-3"></textarea></label>
                 <div class="flex flex-wrap gap-3">
-                  <button name="action" value="verify" class="rounded-xl bg-teal-700 px-5 py-3 font-bold text-white">{chore.rewardCents === null ? 'Verify' : `Verify and record ${money(chore.rewardCents)}`}</button>
+                  <button name="action" value="verify" class="rounded-xl bg-teal-700 px-5 py-3 font-bold text-white">{!chore.rewardCents ? 'Verify' : `Verify and record ${money(chore.rewardCents)}`}</button>
                   <button name="action" value="rework" class="rounded-xl border border-teal-700 px-5 py-3 font-semibold text-teal-800">Return for rework</button>
                 </div>
               </form>

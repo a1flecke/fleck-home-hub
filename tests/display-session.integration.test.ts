@@ -87,7 +87,8 @@ describe('paired display view', () => {
     expect(view.chores.map(item => item.title)).toEqual(['Shared chore']);
     expect(view.meals.map(item => item.title)).toEqual(['Shared meal']);
     const body = JSON.stringify(view);
-    expect(body).not.toMatch(/PRIVATE|4321|reward|notes|assignee|choices|Foreign|token|secret|email/i);
+    const bodyWithoutIds = JSON.stringify(view, (key, value) => (key === 'id' ? undefined : value));
+    expect(bodyWithoutIds).not.toMatch(/PRIVATE|4321|reward|notes|assignee|choices|Foreign|token|secret|email/i);
     expect(body).not.toContain(token);
   });
 

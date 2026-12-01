@@ -14,7 +14,8 @@ export type DisplayDependencies = {
 };
 
 export type DisplayView =
-  | { mode: 'member' | 'device'; today: string; timezone: string; events: ReturnType<typeof displayData>['events']; chores: ReturnType<typeof displayData>['chores']; meals: ReturnType<typeof displayData>['meals']; canManage: boolean; weather: DisplayWeather }
+  | { mode: 'member'; householdId: string; requestedHousehold: string | null; today: string; timezone: string; events: ReturnType<typeof displayData>['events']; chores: ReturnType<typeof displayData>['chores']; meals: ReturnType<typeof displayData>['meals']; canManage: boolean; weather: DisplayWeather }
+  | { mode: 'device'; today: string; timezone: string; events: ReturnType<typeof displayData>['events']; chores: ReturnType<typeof displayData>['chores']; meals: ReturnType<typeof displayData>['meals']; canManage: boolean; weather: DisplayWeather }
   | { mode: 'unpaired' };
 
 /**
@@ -29,12 +30,17 @@ export async function resolveDisplayView(request: Request, dependencies: Display
   try { services = dependencies.services ?? getIdentityServices(); } catch { error(503, 'Identity service unavailable'); }
   const session = await services.auth.api.getSession({ headers: request.headers });
   let householdId: string;
+  let requestedHousehold: string | null = null;
   let actor: string | null = null;
   let device: ReturnType<typeof verifyDisplayCredential> = null;
   if (session) {
-    const member = services.db.prepare('SELECT household_id AS householdId FROM active_membership WHERE user_id = ? ORDER BY household_id LIMIT 1').get(session.user.id) as { householdId: string } | undefined;
+    const requested = new URL(request.url).searchParams.get('household');
+    const member = requested
+      ? services.db.prepare('SELECT household_id AS householdId FROM active_membership WHERE user_id = ? AND household_id = ?').get(session.user.id, requested) as { householdId: string } | undefined
+      : services.db.prepare('SELECT household_id AS householdId FROM active_membership WHERE user_id = ? ORDER BY household_id LIMIT 1').get(session.user.id) as { householdId: string } | undefined;
     if (!member) error(403, 'No household access');
     householdId = member.householdId;
+    if (requested) requestedHousehold = member.householdId;
     actor = session.user.id;
   } else {
     const token = readDisplayToken(request.headers, services.origin);
@@ -54,7 +60,7 @@ export async function resolveDisplayView(request: Request, dependencies: Display
     return { mode: 'device', today, timezone, events, chores, meals, canManage: false, weather: await weatherPromise };
   }
   const { events, chores, meals, canManage } = displayData(services.db, actor!, householdId, today, end);
-  return { mode: 'member', today, timezone, events, chores, meals, canManage, weather: await weatherPromise };
+  return { mode: 'member', householdId, requestedHousehold, today, timezone, events, chores, meals, canManage, weather: await weatherPromise };
 }
 
 /** For callers that cannot render a pairing-required state: an invalid display credential is a 401. */

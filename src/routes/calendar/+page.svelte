@@ -99,7 +99,9 @@
   {/if}
   <section class="mt-8"><h2 class="text-2xl font-bold">To schedule</h2><p class="mt-2">Plans waiting for a date.</p>
     {#if !data.inbox.length}<p class="mt-3">No plans waiting to be scheduled.</p>{/if}
-    {#each data.inbox as item (item.id)}<article class="mt-4 rounded-2xl bg-white p-5 shadow-sm"><h3 class="font-bold">{item.title}</h3>{#if item.description}<p>{item.description}</p>{/if}
+    {#each data.inbox as item (item.id)}
+      {@const ownerName = item.ownerId ? data.members.find(member => member.id === item.ownerId)?.name : undefined}
+      <article class="mt-4 rounded-2xl bg-white p-5 shadow-sm"><h3 class="font-bold">{item.title}</h3>{#if item.description}<p>{item.description}</p>{/if}{#if ownerName}<p class="mt-1 text-sm text-slate-700">Owner: {ownerName}</p>{/if}
       {#if data.role === 'parent'}<Disclosure class="mt-3" expanded={inboxError?.id === item.id}><summary class="cursor-pointer font-semibold">Edit item</summary><InboxForm item={inboxError?.id === item.id ? { ...inboxError.input, id: item.id } : item} members={data.members} button="Save item" action={action('addInbox')} /></Disclosure><Disclosure class="mt-3" expanded={eventError?.inbox === item.id}><summary class="cursor-pointer font-semibold">Schedule this</summary><EventForm initial={eventError?.inbox === item.id ? { ...eventError.input, inbox: item.id } : { inbox: item.id, title: item.title, description: item.description, date: data.date, participants: item.ownerId ? [item.ownerId] : [] }} members={data.members} button="Schedule event" action={action('saveEvent')} /></Disclosure><form method="POST" action={action('archive')} class="mt-3"><input type="hidden" name="id" value={item.id} /><button class="rounded-xl border px-4 py-3">Archive item</button></form>{/if}
     </article>{/each}
     {#if data.role === 'parent'}<Disclosure class="mt-4 rounded-2xl bg-white p-5 shadow-sm" expanded={!!inboxError && !inboxError.id}><summary class="cursor-pointer font-bold">Add to the inbox</summary><InboxForm item={inboxError && !inboxError.id ? inboxError.input : {}} members={data.members} button="Add item" action={action('addInbox')} /></Disclosure>{/if}

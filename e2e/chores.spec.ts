@@ -54,7 +54,7 @@ for (const javaScriptEnabled of [true, false]) {
       await expect(section.getByRole('textbox', { name: 'Description (optional)', exact: true })).toHaveValue('Synthetic details to preserve');
       await expect(section.getByRole('combobox', { name: 'Assigned child', exact: true })).toHaveValue(assignee);
       await expect(section.getByLabel('Due date', { exact: true })).toHaveValue('2099-11-01');
-      await expect(section.getByLabel('Reward in dollars', { exact: true })).toHaveValue('2');
+      await expect(section.getByLabel('Reward in dollars', { exact: true })).toHaveValue('2.00');
       const title = `Corrected synthetic chore ${javaScriptEnabled} ${testInfo.repeatEachIndex}`;
       await section.getByLabel('Chore title', { exact: true }).fill(title);
       await section.getByRole('button', { name: 'Add chore', exact: true }).click();
@@ -85,7 +85,7 @@ for (const javaScriptEnabled of [true, false]) test(`a recurring chore can be co
     await expect(section.getByRole('textbox', { name: 'Description (optional)', exact: true })).toHaveValue('Keep this description');
     await expect(section.getByRole('combobox', { name: 'Recurring assigned child', exact: true })).toHaveValue(assignee);
     await expect(section.getByLabel('Starts on')).toHaveValue('2099-03-01');
-    await expect(section.getByLabel('Recurring reward in dollars')).toHaveValue('3.5');
+    await expect(section.getByLabel('Recurring reward in dollars')).toHaveValue('3.50');
     await section.getByLabel('Monday').check();
     await section.getByRole('button', { name: 'Add recurring chore' }).click();
     const series = dashboard.getByRole('article').filter({ hasText: title });
