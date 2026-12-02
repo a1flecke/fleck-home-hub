@@ -11,15 +11,16 @@
   import KidDay from './KidDay.svelte';
   import type { PageData } from './$types';
   type PayoutError = { child: string; amount: string; date: string; note: string; requestId: string };
-  type FormResult = { ok?: boolean; message: string; createError?: { title: string; description: string; assignee: string; dueDate: string; reward: string }; correctionError?: { id: string; reason: string }; payoutError?: PayoutError; reworkError?: { id: string; reason: string } };
+  type FormResult = { ok?: boolean; message: string; createError?: { title: string; description: string; assignee: string; dueDate: string; reward: string }; correctionError?: { id: string; reason: string }; payoutError?: PayoutError; reworkError?: { id: string; reason: string }; paydayError?: { anchor: string; cadence: string }; timezoneError?: string };
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
   let createError = $derived(form?.createError);
   let createTitle = $derived(createError?.title ?? '');
   let createDescription = $derived(createError?.description ?? '');
   let createDueDate = $derived(createError?.dueDate ?? '');
-  let createReward = $derived(createError?.reward ? Number(createError.reward) : undefined);
-  let paydayAnchor = $derived(data.payday?.anchor ?? data.today);
-  let householdTimezone = $derived(data.timezone);
+  let createReward = $derived(createError?.reward ?? '');
+  let paydayAnchor = $derived(form?.paydayError?.anchor ?? data.payday?.anchor ?? data.today);
+  let paydayCadence = $derived(form?.paydayError ? form.paydayError.cadence : String(data.payday?.cadence ?? 7));
+  let householdTimezone = $derived(form?.timezoneError ?? data.timezone);
   const upcomingPreviewLimit = 5;
   let upcoming = $derived(sortOccurrences(data.upcomingEvents));
   let visibleUpcoming = $derived(upcoming.slice(0, upcomingPreviewLimit));
@@ -29,7 +30,7 @@
   let balances = $derived.by(() => {
     let values = $state(data.balances.map(balance => {
       const rejected = form?.payoutError?.child === balance.id ? form.payoutError : undefined;
-      return { ...balance, payouts: balance.payouts.map(payment => ({ ...payment, correctionInput: form?.correctionError?.id === payment.id ? form.correctionError.reason : '' })), paymentAmount: rejected ? Number(rejected.amount) : balance.paymentAmount, paymentDate: rejected?.date ?? balance.paymentDate, paymentNote: rejected?.note ?? '', requestId: rejected?.requestId ?? balance.requestId };
+      return { ...balance, payouts: balance.payouts.map(payment => ({ ...payment, correctionInput: form?.correctionError?.id === payment.id ? form.correctionError.reason : '' })), paymentAmount: rejected ? rejected.amount : balance.paymentAmount, paymentDate: rejected?.date ?? balance.paymentDate, paymentNote: rejected?.note ?? '', requestId: rejected?.requestId ?? balance.requestId };
     }));
     return values;
   });
@@ -164,7 +165,7 @@
     </section>
   {/if}
   {#if data.role === 'parent'}
-    <details class="mt-6 rounded-2xl bg-white p-5 shadow-sm"><summary class="cursor-pointer font-bold">Payday schedule</summary><p class="mt-2 text-sm">A reminder only; no money is transferred automatically.</p><form method="POST" action="?/payday" class="mt-3 grid gap-3"><label>First payday<input name="anchor" type="date" bind:value={paydayAnchor} required class="mt-1 block w-full rounded-lg border p-3" /></label><label>Frequency<select name="cadence" class="mt-1 block w-full rounded-lg border p-3"><option value="7" selected={data.payday?.cadence !== 14}>Weekly</option><option value="14" selected={data.payday?.cadence === 14}>Every two weeks</option></select></label><button class="rounded-xl border border-teal-700 px-4 py-3">Save payday</button></form></details>
+    <Disclosure class="mt-6 rounded-2xl bg-white p-5 shadow-sm" expanded={!!form?.paydayError}><summary class="cursor-pointer font-bold">Payday schedule</summary><p class="mt-2 text-sm">A reminder only; no money is transferred automatically.</p><form method="POST" action="?/payday" class="mt-3 grid gap-3"><label>First payday<input name="anchor" type="date" bind:value={paydayAnchor} required class="mt-1 block w-full rounded-lg border p-3" /></label><label>Frequency<select name="cadence" class="mt-1 block w-full rounded-lg border p-3"><option value="7" selected={paydayCadence !== '14'}>Weekly</option><option value="14" selected={paydayCadence === '14'}>Every two weeks</option></select></label><button class="rounded-xl border border-teal-700 px-4 py-3">Save payday</button></form></Disclosure>
     <Disclosure class="mt-6 rounded-2xl bg-white p-5 shadow-sm" expanded={!!createError}><summary class="cursor-pointer text-xl font-bold">Add a chore</summary>
       {#if data.children.length}
         <form method="POST" action="?/create" class="mt-4 grid gap-3">
@@ -177,7 +178,7 @@
         </form>
       {:else}<p class="mt-3">Add a child account before assigning a chore.</p>{/if}
     </Disclosure>
-    <details class="mt-6 rounded-2xl bg-white p-5 shadow-sm"><summary class="cursor-pointer font-bold">Household time zone</summary><form method="POST" action="?/timezone" class="mt-3 flex flex-wrap items-end gap-3"><label>Time zone (for example, America/Chicago)<input name="timezone" defaultValue={householdTimezone} required class="mt-1 block rounded-lg border p-3" /></label><button class="rounded-xl border border-teal-700 px-4 py-3">Save time zone</button></form></details>
+    <Disclosure class="mt-6 rounded-2xl bg-white p-5 shadow-sm" expanded={form?.timezoneError !== undefined}><summary class="cursor-pointer font-bold">Household time zone</summary><form method="POST" action="?/timezone" class="mt-3 flex flex-wrap items-end gap-3"><label>Time zone (for example, America/Chicago)<input name="timezone" defaultValue={householdTimezone} required class="mt-1 block rounded-lg border p-3" /></label><button class="rounded-xl border border-teal-700 px-4 py-3">Save time zone</button></form></Disclosure>
   {/if}
   <section class="mt-6" aria-labelledby="chores-heading"><h2 id="chores-heading" class="text-xl font-bold">{data.role === 'parent' ? 'Family chores' : 'My chores'}</h2>
     {#if !hasChores}<p class="mt-3 rounded-2xl bg-white p-5">No chores yet. Enjoy your day!</p>{/if}

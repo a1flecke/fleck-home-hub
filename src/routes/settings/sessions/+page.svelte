@@ -2,7 +2,6 @@
   import { resolve } from '$app/paths';
   import type { PageData } from './$types';
   let { data, form }: { data: PageData; form: { ok?: boolean; message?: string } | null } = $props();
-  const when = (value: number) => new Date(value).toLocaleString();
 </script>
 <svelte:head><title>Signed-in devices · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-3xl px-5 py-8">
@@ -15,7 +14,7 @@
       <form method="POST" action={resolve('/sign-out')} class="mt-3"><button class="rounded-xl border border-teal-700 px-4 py-3">Sign out</button></form></section>
   {:else}
   <section class="mt-6 rounded-2xl bg-white p-5 shadow-sm"><h2 class="text-xl font-bold">Your sessions</h2>
-    <ul>{#each data.sessions as session (session.id)}<li class="mt-4"><p>{session.device}{session.current ? ' · This device' : ''}</p><p class="text-sm">Signed in {when(session.createdAt)} · expires {when(session.expiresAt)}</p>
+    <ul>{#each data.sessions as session (session.id)}<li class="mt-4"><p>{session.device}{session.current ? ' · This device' : ''}</p><p class="text-sm">Signed in {session.createdAtLabel} · expires {session.expiresAtLabel}</p>
       {#if !session.current}<details class="mt-2"><summary class="cursor-pointer rounded-xl border border-red-800 px-4 py-3">Sign out this device</summary><p class="mt-2">This device will need to sign in again.</p><form method="POST" action="?/revoke" class="mt-2"><input type="hidden" name="id" value={session.id} /><button class="rounded-xl bg-red-800 px-4 py-3 font-bold text-white">Confirm sign out of {session.device}</button></form></details>{/if}</li>{/each}</ul>
   </section>
   {#if data.sessions.length > 1}

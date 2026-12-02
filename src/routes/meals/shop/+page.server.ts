@@ -15,11 +15,15 @@ function weekStartFrom(value: string | null, fallback: string): string {
   return weekStart(value);
 }
 
+function householdToday(db: { prepare: (sql: string) => { get: (id: string) => unknown } }, householdId: string): string {
+  const settings = db.prepare('SELECT timezone FROM household_settings WHERE household_id = ?').get(householdId) as { timezone: string } | undefined;
+  return localDate(new Date(), settings?.timezone ?? 'America/Chicago');
+}
+
 export const load: PageServerLoad = async ({ request, url }) => {
   const { db, actor, householdId, role } = await mealAccess(request);
   if (role !== 'parent') error(403, 'Only a parent can shop the week');
-  const settings = db.prepare('SELECT timezone FROM household_settings WHERE household_id = ?').get(householdId) as { timezone: string } | undefined;
-  const today = localDate(new Date(), settings?.timezone ?? 'America/Chicago');
+  const today = householdToday(db, householdId);
   let start: string;
   try { start = weekStartFrom(url.searchParams.get('week') ?? url.searchParams.get('date'), today); }
   catch { error(400, 'Invalid meal week'); }
@@ -89,7 +93,7 @@ export const actions = {
     if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData(), selections = form.getAll('ingredient').map(String).filter(Boolean);
     let start: string;
-    try { start = weekStartFrom(String(form.get('week') ?? ''), localDate(new Date(), 'America/Chicago')); } catch { return fail(400, { message: 'Choose a valid meal week.' }); }
+    try { start = weekStartFrom(String(form.get('week') ?? ''), householdToday(db, householdId)); } catch { return fail(400, { message: 'Choose a valid meal week.' }); }
     try { return { review: reviewWeekIngredients(db, actor, householdId, start, weekDates(start)[6], selections), weekStart: start, confirmationKey: randomUUID() }; }
     catch (err) {
       if (isUnauthorized(err)) return fail(403, { message: 'Request not authorized.' });
@@ -102,7 +106,7 @@ export const actions = {
     if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     let start: string;
-    try { start = weekStartFrom(String(form.get('week') ?? ''), localDate(new Date(), 'America/Chicago')); } catch { return fail(400, { message: 'Choose a valid meal week.' }); }
+    try { start = weekStartFrom(String(form.get('week') ?? ''), householdToday(db, householdId)); } catch { return fail(400, { message: 'Choose a valid meal week.' }); }
     const end = weekDates(start)[6], confirmationKey = String(form.get('confirmationKey') ?? ''), decisions = decisionsFrom(form);
     if (!decisions || !confirmationKey) return fail(400, { message: 'The reviewed ingredients were not valid. Choose them again.', weekStart: start });
 

@@ -13,8 +13,24 @@ const failure = (cause: unknown) => {
 };
 
 export const load: PageServerLoad = async ({ request }) => {
-  const { auth } = services();
-  try { return { sessions: await listAccountSessions(auth, request.headers), reauthenticate: false }; }
+  const { auth, db } = services();
+  try {
+    const sessions = await listAccountSessions(auth, request.headers);
+    const current = await auth.api.getSession({ headers: request.headers });
+    const row = current
+      ? db.prepare('SELECT s.timezone FROM active_membership m LEFT JOIN household_settings s ON s.household_id = m.household_id WHERE m.user_id = ? ORDER BY m.household_id LIMIT 1').get(current.user.id) as { timezone: string | null } | undefined
+      : undefined;
+    const zone = row?.timezone ?? 'America/Chicago';
+    const format = new Intl.DateTimeFormat('en-US', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' });
+    return {
+      sessions: sessions.map(item => ({
+        ...item,
+        createdAtLabel: format.format(new Date(item.createdAt)),
+        expiresAtLabel: format.format(new Date(item.expiresAt))
+      })),
+      reauthenticate: false
+    };
+  }
   catch (cause) {
     if (cause instanceof SessionManagementError && cause.code === 'signed-out') redirect(303, '/sign-in');
     if (cause instanceof SessionManagementError && cause.code === 'reauthenticate') return { sessions: [], reauthenticate: true };

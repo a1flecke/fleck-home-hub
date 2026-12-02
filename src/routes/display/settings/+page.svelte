@@ -10,7 +10,7 @@
 {/snippet}
 <svelte:head><title>Display settings · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-4xl px-5 py-8">
-  <a href={resolve('/display')} class="text-teal-700">View family display</a> · <a href={resolve(`/settings/displays?${selected}`)} class="text-teal-700">Household displays</a>
+  <a href={resolve(`/display?${selected}`)} class="text-teal-700">View family display</a> · <a href={resolve(`/settings/displays?${selected}`)} class="text-teal-700">Household displays</a>
   {#if data.households.length > 1}
     <form method="GET" class="mt-5"><label>Household <select name="household" class="rounded-xl border p-3">{#each data.households as household (household.id)}<option value={household.id} selected={household.id === data.householdId}>{household.name}</option>{/each}</select></label><button class="ml-2 rounded-xl border px-4 py-3">Show household</button></form>
   {/if}

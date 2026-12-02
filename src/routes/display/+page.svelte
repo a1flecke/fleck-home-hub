@@ -9,6 +9,7 @@
   let ready = $state(false);
   let updating = $state(true);
   let refreshError = $state(false);
+  let requestedHousehold = $derived(data.mode === 'member' ? data.requestedHousehold : null);
   let generation = 0;
   onMount(() => {
     ready = true;
@@ -24,7 +25,7 @@
         const active = () => !disposed && updating && requestGeneration === generation;
         controller = new AbortController();
         const timeout = setTimeout(() => controller?.abort(), 15_000);
-        void fetch(resolve('/display/data'), { cache: 'no-store', signal: controller.signal }).then(async response => {
+        void fetch(resolve(requestedHousehold ? `/display/data?household=${encodeURIComponent(requestedHousehold)}` : '/display/data'), { cache: 'no-store', signal: controller.signal }).then(async response => {
           if (!active() || current.mode === 'unpaired') return;
           if (current.mode === 'device') {
             // The credential was revoked or expired: reload to the pairing-required screen.
@@ -106,6 +107,6 @@
     </section>
     <section aria-label="Tonight's dinner" class="rounded-2xl bg-white p-6 shadow-sm"><h2 class="text-2xl font-bold">Tonight's dinner</h2>{#each view.meals as meal (meal.id)}{@const attribution = recipeAttribution(meal.source, meal.recipeUrl)}<article class="mt-4"><h3 class="text-lg font-semibold">{meal.title}</h3>{#if meal.time}<p>{meal.time}</p>{/if}{#if meal.servings}<p>Serves {meal.servings}</p>{/if}<RecipeCredit source={meal.source} recipeUrl={meal.recipeUrl} /><RecipeDetails details={meal.recipeDetails} />{#if meal.ingredients}{#if attribution?.verifiedSource}<p class="mt-3 text-sm font-semibold">Family-entered ingredients</p>{/if}<p class="mt-1 whitespace-pre-line">{meal.ingredients}</p>{/if}</article>{:else}<p class="mt-4">No meals shared for today.</p>{/each}</section>
   </div>
-  <div class="mt-8 flex flex-wrap gap-3"><a href={resolve('/display')} data-sveltekit-reload class="inline-block rounded-xl border border-teal-700 px-4 py-3">Refresh display</a><button disabled={!ready} onclick={() => { updating = !updating; if (!updating) generation++; }} class="rounded-xl border border-teal-700 px-4 py-3 disabled:opacity-50">{updating ? 'Pause automatic updates' : 'Resume automatic updates'}</button>{#if view.canManage}<a href={resolve('/display/settings')} class="inline-block rounded-xl border border-teal-700 px-4 py-3">Choose what to share</a>{/if}</div>
+  <div class="mt-8 flex flex-wrap gap-3"><a href={requestedHousehold ? resolve(`/display?household=${encodeURIComponent(requestedHousehold)}`) : resolve('/display')} data-sveltekit-reload class="inline-block rounded-xl border border-teal-700 px-4 py-3">Refresh display</a><button disabled={!ready} onclick={() => { updating = !updating; if (!updating) generation++; }} class="rounded-xl border border-teal-700 px-4 py-3 disabled:opacity-50">{updating ? 'Pause automatic updates' : 'Resume automatic updates'}</button>{#if view.canManage}<a href={requestedHousehold ? resolve(`/display/settings?household=${encodeURIComponent(requestedHousehold)}`) : resolve('/display/settings')} class="inline-block rounded-xl border border-teal-700 px-4 py-3">Choose what to share</a>{/if}</div>
 </main>
 {/if}

@@ -113,7 +113,7 @@ export const actions = {
       if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', inboxError: { id, input } });
       return fail(400, { message: 'Unable to save item. Check the details and try again.', inboxError: { id, input } });
     }
-    redirect(303, calendarRedirect(url, 'inbox-added'));
+    redirect(303, calendarRedirect(url, id ? 'inbox-saved' : 'inbox-added'));
   },
   archive: async ({ request, url }) => {
     const { db, actor, householdId, origin, role } = await principal(request);

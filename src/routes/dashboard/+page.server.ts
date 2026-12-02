@@ -89,10 +89,12 @@ export const actions: Actions = {
     const { db, userId, householdId, origin } = await member(request);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
-    try { setPayday(db, userId, householdId, String(form.get('anchor') ?? ''), Number(form.get('cadence'))); }
+    const anchor = String(form.get('anchor') ?? '');
+    const cadence = String(form.get('cadence') ?? '');
+    try { setPayday(db, userId, householdId, anchor, Number(cadence)); }
     catch (err) {
-      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
-      return fail(400, { message: 'Unable to save payday schedule.' });
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', paydayError: { anchor, cadence } });
+      return fail(400, { message: 'Unable to save payday schedule.', paydayError: { anchor, cadence } });
     }
     return { ok: true, message: 'Payday schedule saved.' };
   },
@@ -100,10 +102,11 @@ export const actions: Actions = {
     const { db, userId, householdId, origin } = await member(request);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
-    try { setHouseholdTimezone(db, userId, householdId, String(form.get('timezone') ?? '').trim()); }
+    const timezone = String(form.get('timezone') ?? '').trim();
+    try { setHouseholdTimezone(db, userId, householdId, timezone); }
     catch (err) {
-      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
-      return fail(400, { message: 'Enter a valid household time zone.' });
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', timezoneError: timezone });
+      return fail(400, { message: 'Enter a valid household time zone.', timezoneError: timezone });
     }
     return { ok: true, message: 'Household time zone saved.' };
   },

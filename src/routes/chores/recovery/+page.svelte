@@ -42,6 +42,6 @@
           <button name="decision" value="skip" class="rounded-xl border border-teal-700 px-4 py-3 font-semibold text-teal-800">Skip this date</button>
         </form>
       </article>
-    {:else}<p>No dates need review for eligible active recurring chores in the previous 30 days.</p>{/each}
+    {:else}<p>{data.page > 0 || data.hasNext ? 'No dates need review for this recurring chore in the previous 30 days. Use Previous chore or Next chore to check other recurring chores.' : 'No dates need review for eligible active recurring chores in the previous 30 days.'}</p>{/each}
   </section>
 </main>

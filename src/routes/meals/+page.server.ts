@@ -43,7 +43,6 @@ export const load: PageServerLoad = async ({ request, url }) => {
       nextWeek: shiftWeek(start, 1),
       currentWeek: weekStart(today),
       weekDays,
-      meals: weekDays.find(day => day.date === focus)?.meals ?? [],
       plan: url.searchParams.get('plan') === '1',
       submissionKey: randomUUID()
     };

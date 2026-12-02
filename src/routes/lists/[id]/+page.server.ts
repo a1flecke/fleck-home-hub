@@ -17,6 +17,8 @@ export const load: PageServerLoad = async ({ request, params, url }) => {
   const { db, userId, householdId, role } = await principal(request);
   try {
     const { items, ...list } = getChecklist(db, userId, householdId, params.id);
+    const zone = (db.prepare('SELECT timezone FROM household_settings WHERE household_id = ?').get(householdId) as { timezone: string } | undefined)?.timezone ?? 'America/Chicago';
+    const formatCompleted = new Intl.DateTimeFormat('en-US', { timeZone: zone, dateStyle: 'medium', timeStyle: 'short' });
     return {
       role,
       filter: checklistFilter(url.searchParams.get('items')),
@@ -24,7 +26,9 @@ export const load: PageServerLoad = async ({ request, params, url }) => {
       eventLink: role === 'parent' ? getChecklistEventLink(db, userId, householdId, params.id) : null,
       addRequestId: role === 'parent' ? randomUUID() : null,
       list: { ...list, items: items.map(({ id, name, completed, completedByName, completedAt, version, assignedTo, assigneeName, assigneeActive }) => ({
-        id, name, completed, completedByName, completedAt, version, assigneeName, assigneeActive,
+        id, name, completed, completedByName, completedAt,
+        completedAtLabel: completed && completedAt ? formatCompleted.format(new Date(completedAt)) : null,
+        version, assigneeName, assigneeActive,
         assignedTo: role === 'parent' ? assignedTo : null,
         mine: assignedTo === userId, unassigned: assignedTo === null,
         canComplete: role === 'parent' || assignedTo === userId || assignedTo === null

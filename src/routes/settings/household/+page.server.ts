@@ -19,7 +19,16 @@ async function parent(request: Request, url: URL) {
 
 export const load: PageServerLoad = async ({ request, url }) => {
   const { db, actor, households, householdId } = await parent(request, url);
-  return { households, householdId, currentUserId: actor, ...listHouseholdAccess(db, actor, householdId) };
+  const zone = (db.prepare('SELECT timezone FROM household_settings WHERE household_id = ?').get(householdId) as { timezone: string } | undefined)?.timezone ?? 'America/Chicago';
+  const formatDate = new Intl.DateTimeFormat('en-US', { timeZone: zone, dateStyle: 'medium' });
+  const { members, invitations } = listHouseholdAccess(db, actor, householdId);
+  return {
+    households,
+    householdId,
+    currentUserId: actor,
+    members: members.map(member => ({ ...member, disabledAtLabel: member.disabledAt !== null ? formatDate.format(new Date(member.disabledAt)) : null })),
+    invitations: invitations.map(invitation => ({ ...invitation, expiresAtLabel: formatDate.format(new Date(invitation.expiresAt)) }))
+  };
 };
 
 export const actions = {

@@ -7,11 +7,11 @@
 
   type Draft = { title: string; date: string; time: string; servings: number | null; ingredients: string; source: string | null; recipeUrl: string | null; recipeDetails: RecipeDetailsType | null; shared: boolean; submissionKey?: string };
   type CopyError = { sourceId: string; title: string; date: string; time: string; servings: string; ingredients: string; source: string; recipeUrl: string; submissionKey: string; shared: boolean; recipeDetails?: RecipeDetailsType | null };
-  type Form = { message?: string; copyError?: CopyError; copyPreview?: Draft; gone?: boolean };
+  type Form = { message?: string; copyError?: CopyError; copyDraft?: CopyError; copyPreview?: Draft; gone?: boolean };
   let { data, form }: { data: PageData; form: Form | null } = $props();
   let preview = $derived(form?.copyPreview);
   let gone = $derived(Boolean(form?.gone || data.sourceMissing));
-  let edit = $derived(gone ? undefined : (form?.copyError ?? data.draft));
+  let edit = $derived(gone ? undefined : (form?.copyError ?? form?.copyDraft ?? data.draft));
   let title = $derived(edit?.title ?? '');
   let date = $derived(edit?.date ?? data.today);
   let time = $derived(edit?.time ?? '');
@@ -20,7 +20,7 @@
   let source = $derived(edit?.source ?? '');
   let recipeUrl = $derived(edit?.recipeUrl ?? '');
   let detailsJson = $derived(edit?.recipeDetails ? JSON.stringify(edit.recipeDetails) : '');
-  let sourceId = $derived(form?.copyError?.sourceId ?? data.sourceId);
+  let sourceId = $derived(form?.copyError?.sourceId ?? form?.copyDraft?.sourceId ?? data.sourceId);
   let submissionKey = $derived(edit?.submissionKey ?? data.submissionKey);
   let search = $derived(data.query);
   let actionContext = $derived(`source=${encodeURIComponent(sourceId || data.sourceId)}&q=${encodeURIComponent(search)}`);
@@ -84,7 +84,7 @@
         <label class="flex min-h-11 items-center gap-3"><input name="shared" type="checkbox" class="h-5 w-5" />Share this new meal on the family display</label>
         <div class="flex flex-wrap items-center gap-3">
           <button class="rounded-xl bg-teal-700 px-4 py-3 font-bold text-white">Save this plan</button>
-          <a href={resolve(`/meals/again?source=${sourceId}&q=${encodeURIComponent(search)}`)} class="py-3 text-teal-700">Change details</a>
+          <button formaction={`?/edit&${actionContext}`} class="rounded-xl border border-teal-700 px-4 py-3 text-teal-800">Change details</button>
           <a href={resolve(`/meals?date=${data.today}`)} class="py-3 text-teal-700">Cancel</a>
         </div>
       </form>

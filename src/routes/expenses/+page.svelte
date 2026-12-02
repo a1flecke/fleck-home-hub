@@ -137,7 +137,7 @@
           {#if plan.state !== 'ended'}
             <Disclosure class="mt-3" expanded={!!draft}>
               <summary class="cursor-pointer py-2 font-semibold text-teal-800">Edit expense</summary>
-              <p class="text-sm text-stone-700">Description and amount changes apply to future due dates.</p>
+              <p class="text-sm text-stone-700">{plan.cadence === 'once' ? 'Changes update this one-off expense.' : 'Description and amount changes apply to future due dates.'}</p>
               <PlanForm action={action('save')} label={'Edit ' + plan.title} id={plan.id} fixedCadence fixedDate={plan.cadence !== 'once' || !!plan.hasPaymentHistory} initial={draft ? { ...draft, dueDate: plan.cadence !== 'once' || plan.hasPaymentHistory ? plan.dueDate : draft.dueDate } : { ...plan, amount: (plan.amountCents / 100).toFixed(2) }} />
             </Disclosure>
             {#if plan.cadence !== 'once'}

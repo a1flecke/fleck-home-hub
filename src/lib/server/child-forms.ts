@@ -14,8 +14,9 @@ export async function handleChildForm(request: Request, action: ChildAction, sel
   const name = String(form.get('name') ?? '').trim().slice(0, 101);
   const username = String(form.get('username') ?? '').trim().slice(0, 33);
   const password = String(form.get('password') ?? '');
-  const draft = { childAction: action, childId: id, name, username };
-  if (action !== 'rename' && password !== String(form.get('confirmation') ?? '')) {
+  const confirmation = String(form.get('confirmation') ?? '');
+  const draft = { childAction: action, childId: id, name, username, signInAttempted: Boolean(username || password || confirmation) };
+  if (action !== 'rename' && password !== confirmation) {
     return fail(400, { ...draft, childError: 'The passwords didn’t match. Enter them again.' });
   }
   try {
