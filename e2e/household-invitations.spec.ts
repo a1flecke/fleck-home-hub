@@ -304,7 +304,7 @@ for (const javaScriptEnabled of [true, false]) {
       await expect(page.getByRole('heading', { name: 'Household access' })).toBeVisible();
       await page.getByLabel('Invite as').selectOption('kid');
       await page.getByRole('button', { name: 'Create invitation' }).click();
-      await expect(page.getByRole('status')).toContainText('could not be created');
+      await expect(page.getByRole('alert')).toContainText('could not be created');
       await expect(page.getByLabel('Invite as')).toHaveValue('kid');
       await expect(page.locator('select[name=household]')).toHaveValue(failing.id);
       await page.getByLabel('Invite as').selectOption('parent');

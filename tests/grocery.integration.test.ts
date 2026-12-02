@@ -432,6 +432,8 @@ it('rechecks parent role and meal lines inside the immediate write transaction f
     const review = reviewMealIngredients(db, 'parent', 'home', meal, [familyIngredientKey(0)]);
 
     // Simulate a parent -> kid role downgrade landing right before the writer lock is acquired.
+    db.prepare("INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('coparent', 'Co-Parent', 'coparent@example.test', 0, 0, 0)").run();
+    db.prepare("INSERT INTO membership (user_id, household_id, role) VALUES ('coparent', 'home', 'parent')").run();
     const originalTx = db.transaction.bind(db);
     const downgradeSpy = vi.spyOn(db, 'transaction').mockImplementationOnce((cb) => {
       db.prepare("UPDATE membership SET role = 'kid' WHERE user_id = 'parent' AND household_id = 'home'").run();

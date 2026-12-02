@@ -60,7 +60,7 @@ function selectionFields(selection: Array<{ id: string; version: number }>): Arr
   return selection.flatMap(item => [['id', item.id], ['version', String(item.version)]] as Array<[string, string]>);
 }
 
-it('clears reviewed bought rows for a parent and returns the cleared count', async () => {
+it('clears reviewed bought rows for a parent and redirects with the cleared count', async () => {
   const db = await setup();
   try {
     const apples = addGrocery(db, 'parent', 'home', { name: 'Synthetic action apples', quantity: '2', unit: 'bags' });
@@ -68,8 +68,7 @@ it('clears reviewed bought rows for a parent and returns the cleared count', asy
     const milk = bought(db, 'parent', 'home', 'Synthetic action milk');
     useSession(db, 'parent');
 
-    const result = await submit(selectionFields([bread, milk])) as { clear: { ok: boolean; cleared: number } };
-    expect(result).toEqual({ clear: { ok: true, cleared: 2 } });
+    await expect(submit(selectionFields([bread, milk]))).rejects.toMatchObject({ status: 303, location: '/groceries?cleared=2' });
     expect(listGroceries(db, 'kid', 'home')).toMatchObject([{ id: apples, completed: false }]);
   } finally { db.close(); }
 });
@@ -150,14 +149,14 @@ it('clears a bought list over the request limit in successive batches without to
     expect(await submit(selectionFields(all))).toMatchObject({ status: 400 });
     expect(listGroceries(db, 'kid', 'home')).toHaveLength(all.length + 1);
 
-    expect(await submit(selectionFields(batch))).toEqual({ clear: { ok: true, cleared: MAX_BOUGHT_CLEAR_ROWS } });
+    await expect(submit(selectionFields(batch))).rejects.toMatchObject({ status: 303, location: `/groceries?cleared=${MAX_BOUGHT_CLEAR_ROWS}` });
     const left = listGroceries(db, 'kid', 'home');
     expect(left.filter(item => item.completed)).toHaveLength(50);
     expect(left.some(item => item.id === keep)).toBe(true);
 
     const next = boughtClearBatch(all.slice(batch.length));
     expect(next.remaining).toBe(0);
-    expect(await submit(selectionFields(next.batch))).toEqual({ clear: { ok: true, cleared: 50 } });
+    await expect(submit(selectionFields(next.batch))).rejects.toMatchObject({ status: 303, location: '/groceries?cleared=50' });
     expect(listGroceries(db, 'kid', 'home')).toMatchObject([{ id: keep, completed: false }]);
   } finally { db.close(); }
 });

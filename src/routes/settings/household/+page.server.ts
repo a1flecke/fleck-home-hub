@@ -38,16 +38,22 @@ export const actions = {
     const form = await request.formData();
     const role = form.get('role');
     if (role !== 'parent' && role !== 'kid') return fail(400, { message: 'Choose a parent or child invitation.' });
-    try { return { invitationLink: `${origin}/accept-invitation#${createInvitation(db, actor, householdId, role)}` }; }
-    catch { return fail(400, { role, message: 'The invitation could not be created. Please try again.' }); }
+    try { return { ok: true, invitationLink: `${origin}/accept-invitation#${createInvitation(db, actor, householdId, role)}` }; }
+    catch (cause) {
+      if (cause instanceof Error && cause.message === 'Not authorized') return fail(403, { role, message: 'Request not authorized.' });
+      return fail(400, { role, message: 'The invitation could not be created. Please try again.' });
+    }
   },
   revoke: async ({ request, url }) => {
     const { db, actor, householdId, origin } = await parent(request, url);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     try { revokeInvitation(db, actor, householdId, String(form.get('id') ?? '')); }
-    catch { return fail(400, { message: 'That invitation is no longer available. Reload and try again.' }); }
-    return { message: 'Invitation revoked.' };
+    catch (cause) {
+      if (cause instanceof Error && cause.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
+      return fail(400, { message: 'That invitation is no longer available. Reload and try again.' });
+    }
+    return { ok: true, message: 'Invitation revoked.' };
   },
   disable: async ({ request, url }) => {
     const { db, actor, householdId, origin } = await parent(request, url);
@@ -55,7 +61,7 @@ export const actions = {
     const form = await request.formData();
     try {
       const { changed } = await disableMember(db, readIdentityConfig(process.env), actor, householdId, String(form.get('member') ?? ''));
-      return { message: changed ? 'Access disabled. They can no longer use this household.' : 'That person already had their access disabled.' };
+      return { ok: true, message: changed ? 'Access disabled. They can no longer use this household.' : 'That person already had their access disabled.' };
     } catch (error) {
       if (!(error instanceof MemberDisableError)) return fail(503, { message: 'Access could not be disabled. Please try again.' });
       const code = error.code;

@@ -92,7 +92,7 @@ test('a parent explicitly shares an event and changes appear on the family displ
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   const created = await page.request.post('/calendar?/saveEvent', { form: { title, date: today, allDay: 'on' }, headers: { origin: 'http://127.0.0.1:4173' } });
-  expect(await created.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await created.json()).toMatchObject({ type: 'redirect', status: 303 });
   const initialDisplay = await page.goto('/display');
   expect(await initialDisplay?.text()).not.toContain(title);
   await expect(page.locator('meta[http-equiv="refresh" i]')).toHaveCount(0);
@@ -113,12 +113,12 @@ test('a parent explicitly shares an event and changes appear on the family displ
   await expect(todaySection.getByText(title)).toBeVisible();
   await expect(page.getByRole('button', { name: 'Pause automatic updates' })).toBeEnabled();
   const change = await page.request.post('/calendar?/saveEvent', { form: { id, title: updated, date: today, allDay: 'on' }, headers: { origin: 'http://127.0.0.1:4173' } });
-  expect(await change.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await change.json()).toMatchObject({ type: 'redirect', status: 303 });
   await page.clock.fastForward(60_000);
   await expect(todaySection.getByText(updated)).toBeVisible();
   await page.getByRole('button', { name: 'Pause automatic updates' }).click();
   const pausedChange = await page.request.post('/calendar?/saveEvent', { form: { id, title, date: today, allDay: 'on' }, headers: { origin: 'http://127.0.0.1:4173' } });
-  expect(await pausedChange.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await pausedChange.json()).toMatchObject({ type: 'redirect', status: 303 });
   await page.clock.fastForward(60_000);
   await expect(todaySection.getByText(updated)).toBeVisible();
   await page.getByRole('button', { name: 'Resume automatic updates' }).click();
@@ -156,7 +156,7 @@ test('children cannot manage display settings and responses are private', async 
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   const created = await page.request.post('/calendar?/saveEvent', { form: { title, date: today, allDay: 'on' }, headers: { origin: 'http://127.0.0.1:4173' } });
-  expect(await created.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await created.json()).toMatchObject({ type: 'redirect', status: 303 });
   await page.goto('/display/settings');
   const fixture = page.getByRole('article').filter({ hasText: title });
   const id = await fixture.locator('input[name="id"]').inputValue();
@@ -339,7 +339,7 @@ test('sharing choices stay within the display window while older selections rema
   await expect(page.getByRole('heading', { name: 'Hello, Sample Parent' })).toBeVisible();
   for (const [title, date] of [[moved, today], [old, '2020-01-15']]) {
     const created = await page.request.post('/calendar?/saveEvent', { form: { title, date, allDay: 'on' }, headers: { origin } });
-    expect(await created.json()).toMatchObject({ type: 'success', status: 200 });
+    expect(await created.json()).toMatchObject({ type: 'redirect', status: 303 });
   }
   await page.goto('/display/settings');
   const sharing = page.getByRole('region', { name: 'Choose what to share' });
@@ -354,7 +354,7 @@ test('sharing choices stay within the display window while older selections rema
 
   // The shared event leaves the window; the selection moves to the removable list.
   const change = await page.request.post('/calendar?/saveEvent', { form: { id, title: moved, date: '2020-01-16', allDay: 'on' }, headers: { origin } });
-  expect(await change.json()).toMatchObject({ type: 'success', status: 200 });
+  expect(await change.json()).toMatchObject({ type: 'redirect', status: 303 });
   await page.goto('/display/settings');
   await expect(sharing.getByRole('article').filter({ hasText: moved })).toHaveCount(0);
   await expect(page.locator('body')).not.toContainText(old);

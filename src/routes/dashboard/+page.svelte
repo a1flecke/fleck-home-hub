@@ -11,7 +11,7 @@
   import KidDay from './KidDay.svelte';
   import type { PageData } from './$types';
   type PayoutError = { child: string; amount: string; date: string; note: string; requestId: string };
-  type FormResult = { message: string; createError?: { title: string; description: string; assignee: string; dueDate: string; reward: string }; correctionError?: { id: string; reason: string }; payoutError?: PayoutError; paydayError?: { anchor: string; cadence: string }; timezoneError?: string };
+  type FormResult = { ok?: boolean; message: string; createError?: { title: string; description: string; assignee: string; dueDate: string; reward: string }; correctionError?: { id: string; reason: string }; payoutError?: PayoutError; reworkError?: { id: string; reason: string }; paydayError?: { anchor: string; cadence: string }; timezoneError?: string };
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
   let createError = $derived(form?.createError);
   let createTitle = $derived(createError?.title ?? '');
@@ -143,7 +143,8 @@
       {/if}
     </section>
   {/if}
-  {#if form?.message}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">{form.message}</p>{/if}
+  {#if data.notice === 'created'}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">Chore added.</p>{/if}
+  {#if form?.message}<p role={form.ok ? 'status' : 'alert'} class={form.ok ? 'mt-4 rounded-xl bg-teal-50 p-4 text-teal-900' : 'mt-4 rounded-xl bg-rose-50 p-4'}>{form.message}</p>{/if}
   {#if data.balances.length}
     <section class="mt-6 rounded-2xl bg-amber-50 p-5"><h2 class="text-xl font-bold">Earnings</h2>
       {#if data.payday}<p class="mt-2">Next payday: {data.payday.next}</p>{/if}
@@ -197,7 +198,7 @@
             {:else if chore.status === 'needs_rework'}<p class="mt-3 font-semibold">Needs rework</p>{#if chore.reworkReason}<p>{chore.reworkReason}</p>{/if}
             {:else}<p class="mt-3 font-semibold">{chore.rewardCents ? `Approved! You earned ${money(chore.rewardCents)}!` : 'Approved! Great work!'}</p>{/if}
             {#if data.role === 'parent' && chore.status === 'pending_verification'}
-              <form method="POST" action="?/transition" class="mt-4 grid gap-3"><input type="hidden" name="id" value={chore.id} /><label>Rework reason <span class="text-sm">(required when returning work)</span><input name="reason" maxlength="1000" class="mt-1 w-full rounded-lg border p-3" /></label><div class="flex flex-wrap gap-3"><button name="action" value="verify" class="rounded-xl bg-teal-700 px-4 py-3 font-bold text-white">Verify</button><button name="action" value="rework" class="rounded-xl border border-teal-700 px-4 py-3">Needs rework</button></div></form>
+              <form method="POST" action="?/transition" class="mt-4 grid gap-3"><input type="hidden" name="id" value={chore.id} /><label>Rework reason <span class="text-sm">(required when returning work)</span><input name="reason" maxlength="1000" defaultValue={form?.reworkError?.id === chore.id ? form.reworkError.reason : ''} class="mt-1 w-full rounded-lg border p-3" /></label><div class="flex flex-wrap gap-3"><button name="action" value="verify" class="rounded-xl bg-teal-700 px-4 py-3 font-bold text-white">Verify</button><button name="action" value="rework" class="rounded-xl border border-teal-700 px-4 py-3">Needs rework</button></div></form>
             {/if}
           </article>
         {/each}

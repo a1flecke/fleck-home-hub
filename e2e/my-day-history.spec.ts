@@ -252,7 +252,7 @@ test('a child can finish work from the history page they reach from My Day', asy
   const forgedReview = await page.request.post('/chores/history?/transition&scope=review&page=1', { form: { id: household.chores['pending-3'], action: 'verify' }, headers: { origin }, maxRedirects: 0 });
   expect(forgedReview.status()).toBe(400);
   const forgedSibling = await page.request.post('/chores/history?/transition&scope=overdue&page=1', { form: { id: household.chores['sibling-private'], action: 'submit' }, headers: { origin }, maxRedirects: 0 });
-  expect(forgedSibling.status()).toBe(400);
+  expect(forgedSibling.status()).toBe(403);
 
   const context = await browser.newContext({ javaScriptEnabled: false, storageState: await page.context().storageState() });
   try {

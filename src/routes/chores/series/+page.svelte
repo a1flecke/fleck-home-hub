@@ -61,8 +61,9 @@
   <h1 class="mt-6 text-3xl font-bold">Recurring chores</h1>
   <p class="mt-2">Scheduled in {data.timezone}. A schedule change starts on the effective date you choose; today's, submitted, rework and completed chores keep their existing values.</p>
   {#if data.notice === 'revised'}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">Schedule updated. Old unstarted dates were removed and completed work is unchanged.</p>{/if}
-  {#if form?.message}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">{form.message}</p>{/if}
-  {#if form?.scheduleError}<p role="alert" class="mt-4 rounded-xl bg-rose-50 p-4">{form.message}</p>{/if}
+  {#if data.notice === 'saved'}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">Recurring chore saved.</p>{/if}
+  {#if data.notice === 'updated'}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">Recurring chore updated.</p>{/if}
+  {#if form?.message}<p role="alert" class="mt-4 rounded-xl bg-rose-50 p-4">{form.message}</p>{/if}
   <nav aria-label="Schedule pages" class="mt-4 flex flex-wrap gap-4">
     {#if data.page > 1}<a href={resolve(`/chores/series?page=${data.page - 1}`)} class="text-teal-800 underline">Previous page</a>{/if}
     <span>Page {data.page} of {data.pageCount}</span>

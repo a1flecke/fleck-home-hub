@@ -8,6 +8,23 @@ export default ts.config(
   js.configs.recommended,
   ...ts.configs.recommended,
   ...svelte.configs['flat/recommended'],
-  { languageOptions: { globals: { ...globals.node, ...globals.browser }, parserOptions: { tsconfigRootDir: import.meta.dirname } } },
+  { languageOptions: { parserOptions: { tsconfigRootDir: import.meta.dirname } } },
+  {
+    files: ['src/**/*.svelte', 'src/**/*.svelte.ts', 'src/**/*.svelte.js', 'src/**/*.ts', 'src/**/*.js'],
+    ignores: ['src/lib/server/**', 'src/**/*.server.*'],
+    languageOptions: { globals: { ...globals.browser } }
+  },
+  {
+    files: ['static/service-worker.js'],
+    languageOptions: { globals: { ...globals.serviceworker } }
+  },
+  {
+    files: ['src/lib/server/**', 'src/**/*.server.*', 'scripts/**', 'tests/**', '*.config.*', '.dependency-cruiser.cjs', '.agents/**', '.claude/**'],
+    languageOptions: { globals: { ...globals.node } }
+  },
+  {
+    files: ['e2e/**'],
+    languageOptions: { globals: { ...globals.node, ...globals.browser } }
+  },
   { files: ['**/*.svelte'], languageOptions: { parserOptions: { parser: ts.parser, tsconfigRootDir: import.meta.dirname } } }
 );

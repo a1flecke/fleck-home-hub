@@ -47,6 +47,7 @@ function scheduleInput(fields: ScheduleFields) {
 }
 
 function scheduleFailure(cause: unknown, fields: ScheduleFields) {
+  if (cause instanceof Error && cause.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', scheduleError: fields });
   if (cause instanceof SeriesChangeError) {
     if (cause.code === 'stale') return fail(409, { message: 'This schedule changed in another view. Refresh the page and try again.', scheduleError: fields });
     if (cause.code === 'ended') return fail(400, { message: 'Ended schedules cannot be changed.', scheduleError: fields });
@@ -69,7 +70,7 @@ export const load: PageServerLoad = async ({ request, url }) => {
 };
 
 export const actions: Actions = {
-  series: async ({ request }) => {
+  series: async ({ request, url }) => {
     const { db, userId, householdId, origin } = await parent(request);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
@@ -77,12 +78,15 @@ export const actions: Actions = {
     const seriesError = { id: String(form.get('id') ?? ''), title: String(form.get('title') ?? ''), description: String(form.get('description') ?? ''), assignee: String(form.get('assignee') ?? ''), startDate: String(form.get('startDate') ?? ''), endDate: String(form.get('endDate') ?? ''), weekdays: form.getAll('weekday').map(Number), reward };
     if (reward && !/^\d{1,7}(?:\.\d{1,2})?$/.test(reward)) return fail(400, { message: 'Enter a valid reward amount.', seriesError });
     const input = { title: String(form.get('title') ?? ''), description: String(form.get('description') ?? ''), assigneeId: String(form.get('assignee') ?? ''), startDate: String(form.get('startDate') ?? ''), endDate: String(form.get('endDate') ?? ''), weekdays: form.getAll('weekday').map(value => Number(value)), rewardCents: reward ? Math.round(Number(reward) * 100) : null };
+    const id = String(form.get('id') ?? '');
     try {
-      const id = String(form.get('id') ?? '');
       if (id) updateSeries(db, userId, householdId, id, input);
       else createSeries(db, userId, householdId, input);
-    } catch { return fail(400, { message: 'Unable to save recurring chore. Check the details and try again.', seriesError }); }
-    return { message: 'Recurring chore saved.' };
+    } catch (cause) {
+      if (cause instanceof Error && cause.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', seriesError });
+      return fail(400, { message: 'Unable to save recurring chore. Check the details and try again.', seriesError });
+    }
+    redirect(303, id ? `/chores/series?page=${pageNumber(url)}&notice=saved` : '/chores/series?notice=saved');
   },
   previewSchedule: async ({ request }) => {
     const { db, userId, householdId, origin } = await parent(request);
@@ -104,7 +108,7 @@ export const actions: Actions = {
     } catch (cause) { return scheduleFailure(cause, fields); }
     redirect(303, `/chores/series?page=${pageNumber(url)}&focus=${encodeURIComponent(fields.id)}&notice=revised`);
   },
-  seriesControl: async ({ request }) => {
+  seriesControl: async ({ request, url }) => {
     const { db, userId, householdId, origin } = await parent(request);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
@@ -114,7 +118,10 @@ export const actions: Actions = {
       if (action === 'skip') skipOccurrence(db, userId, householdId, id, String(form.get('date') ?? ''));
       else if (action === 'active' || action === 'paused' || action === 'ended') setSeriesState(db, userId, householdId, id, action);
       else throw new Error('Invalid action');
-    } catch { return fail(400, { message: 'Unable to update recurring chore.' }); }
-    return { message: 'Recurring chore updated.' };
+    } catch (cause) {
+      if (cause instanceof Error && cause.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
+      return fail(400, { message: 'Unable to update recurring chore.' });
+    }
+    redirect(303, `/chores/series?page=${pageNumber(url)}&notice=updated`);
   }
 };

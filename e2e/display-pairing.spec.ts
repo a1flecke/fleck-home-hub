@@ -37,7 +37,7 @@ async function signedIn(browser: Browser, member: SeededMember, heading: string,
 /** Creates an event (optionally shared) in the signed-in parent's household. */
 async function addEvent(page: Page, title: string, options: { share: boolean; description?: string }) {
   const created = await page.request.post('/calendar?/saveEvent', { form: { title, date: today(), allDay: 'on', description: options.description ?? '' }, headers: { origin } });
-  expect(await created.json()).toMatchObject({ type: 'success' });
+  expect(await created.json()).toMatchObject({ type: 'redirect', status: 303 });
   if (!options.share) return;
   await page.goto('/display/settings');
   const item = page.getByRole('region', { name: 'Choose what to share' }).getByRole('article').filter({ hasText: title });
@@ -341,7 +341,7 @@ test('display management rejects children, cross-origin requests and invalid nam
     await parent.page.goto('/settings/displays');
     await parent.page.getByLabel('Display name').fill('   ');
     await parent.page.getByRole('button', { name: 'Create pairing code' }).click();
-    await expect(parent.page.getByRole('status')).toContainText('1 to 60 characters');
+    await expect(parent.page.getByRole('alert')).toContainText('1 to 60 characters');
     await expect(parent.page.locator('body')).not.toContainText('Cross origin screen');
     const response = await parent.page.request.get('/settings/displays');
     expect(response.headers()['cache-control']).toBe('no-store');
@@ -441,7 +441,7 @@ test('restored display name after validation error preserves edits and selection
     delayNext = true;
     await parent.page.getByRole('button', { name: 'Create pairing code' }).click({ noWaitAfter: true });
     await requested.promise;
-    await expect(parent.page.getByRole('status')).toContainText('1 to 60 characters');
+    await expect(parent.page.getByRole('alert')).toContainText('1 to 60 characters');
     const nameInput = parent.page.getByLabel('Display name');
     await expect(nameInput).toHaveValue('   ');
     await nameInput.focus();

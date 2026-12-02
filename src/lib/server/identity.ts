@@ -4,7 +4,11 @@ import { drizzle } from 'drizzle-orm/better-sqlite3';
 import { migrate as migrateDrizzle } from 'drizzle-orm/better-sqlite3/migrator';
 import Database from 'better-sqlite3';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { authorize, type Principal } from './authorization';
+
+const drizzleFolder = fileURLToPath(new URL('../../../drizzle', import.meta.url));
 
 type Options = { secret: string; origin: string; allowSignUp?: boolean; autoSignIn?: boolean };
 
@@ -80,7 +84,7 @@ export async function migrate(database: Database.Database) {
     const existing = await getMigrations(config);
     if (existing.toBeCreated.length || existing.toBeAdded.length) throw new Error('Authentication schema requires a reviewed migration');
   }
-  const sql = readFileSync('drizzle/auth/0001_better_auth.sql', 'utf8');
+  const sql = readFileSync(join(drizzleFolder, 'auth', '0001_better_auth.sql'), 'utf8');
   database.exec('BEGIN IMMEDIATE');
   try {
     database.exec(sql);
@@ -96,7 +100,7 @@ export async function migrate(database: Database.Database) {
   }
   // Drizzle manages its own transaction; keep it separate so SQLite does not
   // attempt to nest BEGIN statements. Both migration steps are repeatable.
-  migrateDrizzle(drizzle(database), { migrationsFolder: 'drizzle' });
+  migrateDrizzle(drizzle(database), { migrationsFolder: drizzleFolder });
 }
 
 function authorizeUser(database: Database.Database, userId: string, householdId: string, action: 'read' | 'manage') {

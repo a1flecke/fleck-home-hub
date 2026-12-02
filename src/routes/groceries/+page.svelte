@@ -408,7 +408,7 @@
   {#if manualNotice}<p role="status" class="mt-2 rounded-xl bg-amber-50 p-3 text-sm">{manualNotice}</p>{/if}
   {#if data.summary}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">Added {data.summary.added} {data.summary.added === 1 ? 'item' : 'items'} and skipped {data.summary.skipped}.</p>{/if}
   {#if form?.message}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">{form.message}</p>{/if}
-  {#if form?.clear?.ok}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">Cleared {form.clear.cleared} bought {form.clear.cleared === 1 ? 'item' : 'items'}. The rest of the list is unchanged.</p>{/if}
+  {#if data.cleared !== null}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">Cleared {data.cleared} bought {data.cleared === 1 ? 'item' : 'items'}. The rest of the list is unchanged.</p>{/if}
   {#if form?.clear && !form.clear.ok}<p role="alert" class="mt-4 rounded-xl bg-amber-50 p-4">{form.clear.message}</p>{/if}
   <form method="POST" action="?/add" aria-label="Add grocery item" oninput={addFormChanged} onchange={addFormChanged} class="mt-6 grid gap-3 rounded-2xl bg-white p-5 shadow-sm">
     <GroceryFields initial={form?.item ?? { name: '', quantity: '', unit: '' }} />

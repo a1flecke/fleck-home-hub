@@ -179,11 +179,13 @@ describe('copy and UX papercuts (#53)', () => {
       })).rejects.toMatchObject({ status: 303 });
       expect(db.prepare("SELECT amount_cents FROM expense_version WHERE title = 'Stamp'").get()).toEqual({ amount_cents: 50 });
 
-      // 2) Calendar inbox edit says "Item saved." instead of "Item added."
+      // 2) Calendar inbox edit redirects to notice=inbox-saved ("Item saved.") instead of inbox-added ("Item added.")
       const inboxId = addUnscheduled(db, 'parent', 'home', { title: 'Call plumber', description: '', ownerId: 'parent' });
-      const addInbox = calendarActions.addInbox as (e: { request: Request }) => Promise<{ message: string }>;
-      expect(await addInbox({ request: formRequest('/calendar?/addInbox', { id: inboxId, title: 'Call plumber soon', description: '', owner: 'parent' }) }))
-        .toMatchObject({ message: 'Item saved.' });
+      const addInbox = calendarActions.addInbox as unknown as (e: { request: Request; url: URL }) => Promise<unknown>;
+      await expect(addInbox({
+        request: formRequest('/calendar?/addInbox', { id: inboxId, title: 'Call plumber soon', description: '', owner: 'parent' }),
+        url: new URL(`${origin}/calendar`)
+      })).rejects.toMatchObject({ status: 303, location: '/calendar?notice=inbox-saved' });
 
       // 3) Dashboard payday/timezone validation failures preserve entered values for disclosure recovery
       const payday = dashboardActions.payday as (e: { request: Request }) => Promise<{ status: number; data: { paydayError?: { anchor: string; cadence: string } } }>;

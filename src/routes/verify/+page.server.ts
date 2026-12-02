@@ -63,7 +63,10 @@ export const actions: Actions = {
     const child = url.searchParams.get('child') ?? '';
     const destination = `/verify?page=${pageNumber(url)}${child ? `&child=${encodeURIComponent(child)}` : ''}`;
     try { changeChore(db, userId, householdId, id, action, explanation ?? undefined); }
-    catch { return fail(409, { message: 'This submission changed or is no longer waiting for review. Refresh the queue and try again.', reviewError }); }
+    catch (cause) {
+      if (cause instanceof Error && cause.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', reviewError });
+      return fail(409, { message: 'This submission changed or is no longer waiting for review. Refresh the queue and try again.', reviewError });
+    }
     redirect(303, `${destination}&notice=${action === 'verify' ? 'verified' : 'rework'}`);
   }
 };

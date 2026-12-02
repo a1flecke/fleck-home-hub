@@ -183,7 +183,7 @@ test('verification routes reject anonymous, child, cross-household and disabled 
     expect(ownQueue.status()).toBe(200);
     expect(await ownQueue.text()).toContain('No completed chores are waiting for review.');
     const crossHousehold = await otherHousehold.request.post('/verify?/review', { form: { id: household.chores['kid-01'], action: 'verify' }, headers: { origin }, maxRedirects: 0 });
-    expect(crossHousehold.status()).toBe(409);
+    expect(crossHousehold.status()).toBe(403);
   } finally { await otherHousehold.close(); }
 
   const disabled = await browser.newContext();
