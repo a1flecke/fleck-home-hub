@@ -1,7 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import type { PageData } from './$types';
-  let { data, form }: { data: PageData; form: { message?: string } | null } = $props();
+  let { data, form }: { data: PageData; form: { ok?: boolean; message?: string } | null } = $props();
   const when = (value: number) => new Date(value).toLocaleString();
 </script>
 <svelte:head><title>Signed-in devices · Fleck Home Hub</title></svelte:head>
@@ -9,7 +9,7 @@
   <a href={resolve('/dashboard')} class="text-teal-700">Back to home</a>
   <h1 class="mt-5 text-3xl font-bold">Signed-in devices</h1>
   <p class="mt-2">These are the devices signed in to your account. Signing a device out affects your whole account, so it applies to every household you belong to. It does not change who is a member of a household; parents manage that under Household access.</p>
-  {#if form?.message}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">{form.message}</p>{/if}
+  {#if form?.message}<p role={form.ok ? 'status' : 'alert'} class={form.ok ? 'mt-4 rounded-xl bg-teal-50 p-4' : 'mt-4 rounded-xl bg-rose-50 p-4'}>{form.message}</p>{/if}
   {#if data.reauthenticate}
     <section class="mt-6 rounded-2xl bg-white p-5 shadow-sm"><h2 class="text-xl font-bold">Sign in again to continue</h2><p class="mt-2">For your security, this page needs a recent sign-in. Sign out, then sign in again to manage your devices.</p>
       <form method="POST" action={resolve('/sign-out')} class="mt-3"><button class="rounded-xl border border-teal-700 px-4 py-3">Sign out</button></form></section>

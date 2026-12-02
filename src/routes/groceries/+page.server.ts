@@ -43,7 +43,9 @@ export const load: PageServerLoad = async ({ request, url }) => {
   const addedParam = url.searchParams.get('added'), skippedParam = url.searchParams.get('skipped');
   const added = Number(addedParam), skipped = Number(skippedParam);
   const summary = addedParam !== null && skippedParam !== null && Number.isInteger(added) && Number.isInteger(skipped) && added >= 0 && skipped >= 0 ? { added, skipped } : null;
-  return { items: listGroceries(db, actor, householdId), summary, role };
+  const clearedParam = url.searchParams.get('cleared');
+  const cleared = clearedParam !== null && /^\d{1,6}$/.test(clearedParam) ? Number(clearedParam) : null;
+  return { items: listGroceries(db, actor, householdId), summary, cleared, role };
 };
 
 export const actions = {
@@ -87,7 +89,8 @@ export const actions = {
     }
 
     const selection = ids.map((id, index) => ({ id, version: Number(versions[index]) }));
-    try { return { clear: { ok: true, cleared: clearBoughtGroceries(db, actor, householdId, selection).cleared } }; }
+    let cleared: number;
+    try { cleared = clearBoughtGroceries(db, actor, householdId, selection).cleared; }
     catch (err) {
       if (err instanceof GroceryClearConflictError) {
         return fail(409, { clear: { ok: false, changed: true, message: 'The bought list changed in another session. Nothing was cleared. Refresh the list and review the bought items again.' } });
@@ -98,5 +101,6 @@ export const actions = {
       if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
       throw err;
     }
+    redirect(303, `/groceries?cleared=${cleared}`);
   }
 } satisfies Actions;

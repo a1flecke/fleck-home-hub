@@ -4,6 +4,7 @@ import type { Actions, PageServerLoad } from './$types';
 import { localDate } from '../../../lib/chores/recurrence';
 import { changeChore } from '../../../lib/server/chores';
 import type { ChoreAction } from '../../../lib/chores/domain';
+import { reviewReason } from '../../../lib/chores/review';
 import { choreScopeCounts, isChoreScope, listChoreScope } from '../../../lib/server/my-day';
 import { requestAccess } from '../../../lib/server/request-access';
 
@@ -58,9 +59,20 @@ export const actions: Actions = {
     const page = pageNumber(url);
     const child = url.searchParams.get('child') ?? '';
     const destination = `/chores/history?scope=${scope}&page=${page}${child ? `&child=${encodeURIComponent(child)}` : ''}`;
+    const id = String(form.get('id') ?? '');
+    const reason = String(form.get('reason') ?? '');
+    const reworkError = action === 'rework' ? { id, reason } : undefined;
     if (!allowed.includes(action as ChoreAction)) return fail(400, { message: 'Invalid action.' });
-    try { changeChore(db, userId, householdId, String(form.get('id') ?? ''), action as ChoreAction, String(form.get('reason') ?? '')); }
-    catch { return fail(400, { message: action === 'rework' ? 'Enter a reason for returning this work.' : 'Unable to update this chore. Refresh and try again.' }); }
+    let explanation: string | undefined;
+    if (action === 'rework') {
+      try { explanation = reviewReason('rework', reason) ?? undefined; }
+      catch (cause) { return fail(400, { message: cause instanceof Error ? cause.message : 'Enter a reason for returning this work.', reworkError }); }
+    }
+    try { changeChore(db, userId, householdId, id, action as ChoreAction, explanation); }
+    catch (cause) {
+      if (cause instanceof Error && cause.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', reworkError });
+      return fail(409, { message: 'Unable to update this chore. Refresh and try again.', reworkError });
+    }
     const notice = action === 'verify' ? 'verified' : action === 'rework' ? 'rework' : 'submitted';
     redirect(303, `${destination}&notice=${notice}`);
   }

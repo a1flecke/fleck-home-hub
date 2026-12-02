@@ -11,7 +11,7 @@
   {#if data.households.length > 1}
     <form method="GET" class="mt-5"><label>Household <select name="household" class="rounded-xl border p-3">{#each data.households as household (household.id)}<option value={household.id} selected={household.id === data.householdId}>{household.name}</option>{/each}</select></label><button class="ml-2 rounded-xl border px-4 py-3">Show household</button></form>
   {/if}
-  {#if form?.message}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">{form.message}</p>{/if}
+  {#if form?.message}<p role={'ok' in form && form.ok ? 'status' : 'alert'} class={'ok' in form && form.ok ? 'mt-4 rounded-xl bg-teal-50 p-4' : 'mt-4 rounded-xl bg-rose-50 p-4'}>{form.message}</p>{/if}
   {#if form && 'code' in form && form.code}
     <section aria-label="New pairing code" class="mt-6 rounded-2xl border-2 border-teal-700 bg-white p-5">
       <h2 class="text-xl font-bold">Pairing code for {form.codeLabel}</h2>

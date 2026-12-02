@@ -49,7 +49,8 @@ for (const javaScriptEnabled of [true, false]) {
       await section.getByLabel('Due date', { exact: true }).fill('2099-11-01');
       await section.getByLabel('Reward in dollars', { exact: true }).fill('2.00');
       await section.getByRole('button', { name: 'Add chore', exact: true }).click();
-      await expect(dashboard.getByRole('status')).toContainText('Unable to add chore');
+      await expect(dashboard.getByRole('alert')).toContainText('Unable to add chore');
+      await expect(dashboard.getByRole('status')).toHaveCount(0);
       await expect(section).toHaveAttribute('open', '');
       await expect(section.getByRole('textbox', { name: 'Description (optional)', exact: true })).toHaveValue('Synthetic details to preserve');
       await expect(section.getByRole('combobox', { name: 'Assigned child', exact: true })).toHaveValue(assignee);
@@ -79,7 +80,8 @@ for (const javaScriptEnabled of [true, false]) test(`a recurring chore can be co
     await section.getByLabel('Starts on').fill('2099-03-01');
     await section.getByLabel('Recurring reward in dollars').fill('3.50');
     await section.getByRole('button', { name: 'Add recurring chore' }).click();
-    await expect(dashboard.getByRole('status')).toContainText('Unable to save recurring chore');
+    await expect(dashboard.getByRole('alert')).toContainText('Unable to save recurring chore');
+    await expect(dashboard.getByRole('status')).toHaveCount(0);
     await expect(section).toHaveAttribute('open', '');
     await expect(section.getByRole('textbox', { name: 'Recurring chore title', exact: true })).toHaveValue(title);
     await expect(section.getByRole('textbox', { name: 'Description (optional)', exact: true })).toHaveValue('Keep this description');
@@ -96,6 +98,7 @@ for (const javaScriptEnabled of [true, false]) test(`a recurring chore can be co
     await edit.getByRole('textbox', { name: 'Description (optional)', exact: true }).fill('Keep edited details');
     await edit.getByRole('button', { name: 'Preview schedule change' }).click();
     await expect(dashboard.getByRole('alert')).toContainText('Unable to use this schedule');
+    await expect(dashboard.getByRole('status')).toHaveCount(0);
     await expect(series.getByRole('textbox', { name: 'Description (optional)', exact: true })).toHaveValue('Keep edited details');
     const revised = `${title} revised`;
     edit = series.getByRole('form', { name: `Change schedule for ${title}` });
@@ -228,8 +231,8 @@ test('server rejects anonymous, child and cross-origin mutations and hides other
   expect(privateResponse.headers()['cache-control']).toContain('no-store');
   expect(await privateResponse.text()).not.toContain(title);
   const child = await page.request.post(url, { form: { ...body, assignee: kidId! }, headers: { origin: 'http://127.0.0.1:4173' } });
-  expect(child.status()).toBe(400);
-  expect(await child.json()).toMatchObject({ type: 'failure', status: 400 });
+  expect(child.status()).toBe(403);
+  expect(await child.json()).toMatchObject({ type: 'failure', status: 403 });
   await page.reload();
   await expect(page.getByRole('heading', { name: 'Forged chore', exact: true })).toHaveCount(0);
 });

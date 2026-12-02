@@ -38,7 +38,7 @@ export const actions = {
     try {
       const pairing = createPairing(db, actor, householdId, name);
       // The only time the code exists in plaintext; it is not stored and not placed in a URL.
-      return { code: pairing.secret, codeLabel: name.trim(), message: 'Pairing code created.' };
+      return { ok: true, code: pairing.secret, codeLabel: name.trim(), message: 'Pairing code created.' };
     } catch (cause) {
       if (!(cause instanceof DisplayPairingError)) throw cause;
       return fail(cause.code === 'not-authorized' ? 403 : 400, { label: name, message: messages[cause.code] });
@@ -49,16 +49,20 @@ export const actions = {
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     try {
       const { changed } = revokeDisplay(db, actor, householdId, String((await request.formData()).get('id') ?? ''));
-      return { message: changed ? 'Display revoked. It stops receiving information on its next request.' : 'That display was already revoked.' };
+      return { ok: true, message: changed ? 'Display revoked. It stops receiving information on its next request.' : 'That display was already revoked.' };
     } catch (cause) {
-      return fail(cause instanceof DisplayPairingError && cause.code === 'not-authorized' ? 403 : 400, { message: messages[cause instanceof DisplayPairingError ? cause.code : 'unavailable'] });
+      if (!(cause instanceof DisplayPairingError)) throw cause;
+      return fail(cause.code === 'not-authorized' ? 403 : 400, { message: messages[cause.code] });
     }
   },
   cancel: async ({ request, url }) => {
     const { db, actor, householdId, origin } = await parent(request, url);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     try { revokePairing(db, actor, householdId, String((await request.formData()).get('id') ?? '')); }
-    catch { return fail(400, { message: messages.unavailable }); }
-    return { message: 'Pairing code cancelled.' };
+    catch (cause) {
+      if (!(cause instanceof DisplayPairingError)) throw cause;
+      return fail(cause.code === 'not-authorized' ? 403 : 400, { message: messages[cause.code] });
+    }
+    return { ok: true, message: 'Pairing code cancelled.' };
   }
 } satisfies Actions;

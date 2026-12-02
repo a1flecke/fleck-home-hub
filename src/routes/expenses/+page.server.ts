@@ -148,6 +148,9 @@ function action(operation: Operation): Actions[string] {
           break;
       }
     } catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') {
+        return fail(403, { operation, id, scheduledDate, raw, message: 'Request not authorized.' });
+      }
       const message = err instanceof Error && Object.hasOwn(messages, err.message) ? messages[err.message] : undefined;
       return invalid(message ?? 'Unable to save this change. Check the expense details and try again.');
     }

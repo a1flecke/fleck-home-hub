@@ -45,7 +45,11 @@ export const actions = {
     if (access.role !== 'parent' || request.headers.get('origin') !== access.origin) return fail(403, { message: 'Request not authorized.' });
     let id: string;
     try { id = saveChecklistTemplate(access.db, access.userId, access.householdId, params.id); }
-    catch { return fail(400, { message: 'Could not save a template from this list. Refresh and try again.' }); }
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
+      if (err instanceof Error && err.message === 'Checklist not found') return fail(404, { message: 'This list is no longer available.' });
+      throw err;
+    }
     redirect(303, `/lists/templates/${id}`);
   },
   add: async ({ request, params, url }) => {
@@ -53,8 +57,23 @@ export const actions = {
     if (access.role !== 'parent' || request.headers.get('origin') !== access.origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData(), text = String(form.get('text') ?? '');
     const addRequestId = String(form.get('requestId') ?? '');
+    const lines = text.split(/\r?\n/).map(line => line.trim()).filter(Boolean);
+    if (!lines.length) return fail(400, { message: 'Enter at least one item to add.', addText: text, addRequestId });
+    if (lines.length > 100) return fail(400, { message: 'Add up to 100 items at a time.', addText: text, addRequestId });
+    if (text.length > 12000 || lines.some(line => line.length > 120)) {
+      return fail(400, { message: 'Check your items and try again. Each item must be 120 characters or fewer.', addText: text, addRequestId });
+    }
     try { addChecklistItems(access.db, access.userId, access.householdId, params.id, text, addRequestId); }
-    catch { return fail(400, { message: 'Check your items and try again. Each item must be 120 characters or fewer.', addText: text, addRequestId }); }
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', addText: text, addRequestId });
+      if (err instanceof Error && err.message === 'Checklist archived') return fail(409, { message: 'This list is archived. Reopen it before adding items.', addText: text, addRequestId });
+      if (err instanceof Error && err.message === 'Checklist not found') return fail(404, { message: 'This list is no longer available.', addText: text, addRequestId });
+      if (err instanceof Error && err.message === 'Too many items') return fail(400, { message: 'A list can hold up to 500 items. Remove some items before adding more.', addText: text, addRequestId });
+      if (err instanceof Error && (err.message === 'Invalid items' || err.message === 'Invalid request')) {
+        return fail(400, { message: 'Check your items and try again. Each item must be 120 characters or fewer.', addText: text, addRequestId });
+      }
+      throw err;
+    }
     redirect(303, listPath(params.id, url));
   },
   completion: async ({ request, params, url }) => {
@@ -63,7 +82,15 @@ export const actions = {
     const form = await request.formData(), state = form.get('completed');
     if (state !== 'yes' && state !== 'no') return fail(400, { message: 'Invalid update.' });
     try { setItemCompletion(access.db, access.userId, access.householdId, params.id, String(form.get('id') ?? ''), Number(form.get('version')), state === 'yes'); }
-    catch { return fail(409, { message: 'This item changed or is no longer available. Refresh and try again.' }); }
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
+      if (err instanceof Error && err.message === 'Checklist archived') return fail(409, { message: 'This list is archived. Refresh and try again.' });
+      if (err instanceof Error && err.message === 'Checklist not found') return fail(404, { message: 'This list is no longer available.' });
+      if (err instanceof ChecklistConflict || (err instanceof Error && err.message === 'Invalid update')) {
+        return fail(409, { message: 'This item changed or is no longer available. Refresh and try again.' });
+      }
+      throw err;
+    }
     redirect(303, listPath(params.id, url));
   },
   update: async ({ request, params, url }) => {
@@ -74,6 +101,7 @@ export const actions = {
     const version = Number(form.get('version'));
     try { updateChecklist(access.db, access.userId, access.householdId, params.id, version, input); }
     catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', editList: { ...input, version } });
       const conflict = err instanceof ChecklistConflict;
       return fail(conflict ? 409 : 400, {
         message: conflict ? 'Someone changed this list. Reload to review the latest details before saving your draft.' : 'The list could not be saved. Check its name and date and try again.',
@@ -90,6 +118,9 @@ export const actions = {
     const assignedTo = form.has('assignedTo') ? String(form.get('assignedTo')) || null : undefined;
     try { updateChecklistItem(access.db, access.userId, access.householdId, params.id, id, version, name, assignedTo); }
     catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', editItem: { id, name, version, assignedTo } });
+      if (err instanceof Error && err.message === 'Checklist archived') return fail(409, { message: 'This list is archived. Reopen it before editing items.', editItem: { id, name, version, assignedTo } });
+      if (err instanceof Error && err.message === 'Checklist not found') return fail(404, { message: 'This list is no longer available.', editItem: { id, name, version, assignedTo } });
       const conflict = err instanceof ChecklistConflict;
       const inactive = err instanceof Error && err.message === 'Choose an active household member';
       const message = conflict
@@ -108,7 +139,15 @@ export const actions = {
     if (access.role !== 'parent' || request.headers.get('origin') !== access.origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     try { removeChecklistItem(access.db, access.userId, access.householdId, params.id, String(form.get('id') ?? ''), Number(form.get('version'))); }
-    catch { return fail(409, { message: 'This item changed or is already ready. Refresh and try again.' }); }
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
+      if (err instanceof Error && err.message === 'Checklist archived') return fail(409, { message: 'This list is archived. Refresh and try again.' });
+      if (err instanceof Error && err.message === 'Checklist not found') return fail(404, { message: 'This list is no longer available.' });
+      if (err instanceof Error && (err.message === 'Item changed or completed' || err.message === 'Invalid update')) {
+        return fail(409, { message: 'This item changed or is already completed. Refresh and try again.' });
+      }
+      throw err;
+    }
     redirect(303, listPath(params.id, url));
   }
 } satisfies Actions;

@@ -147,7 +147,7 @@ test('editing a long-running recurring calendar series links to the next occurre
       headers: { origin: 'http://127.0.0.1:4173' },
       form: { title: 'Weekly piano', date: '2024-01-01', allDay: 'on', weekday: '1' }
     });
-    expect(await created.json()).toMatchObject({ type: 'success', status: 200 });
+    expect(await created.json()).toMatchObject({ type: 'redirect', status: 303 });
 
     // Monday, September 7, 2099: move the recurring series from Monday to Tuesday.
     await page.goto('/calendar?date=2099-09-07&view=day');

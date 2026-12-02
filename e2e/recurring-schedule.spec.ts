@@ -246,7 +246,7 @@ test('schedule revisions reject child, cross-household, disabled and cross-origi
   try {
     await signInAs(other, elsewhere.members['Other Parent']);
     const cross = await other.request.post('/chores/series?/reviseSchedule&page=1', { form: { id: id['native'], updatedAt: 'x', title: 'Cross change', effectiveDate: '2099-06-02', weekday: '3' }, headers: { origin } });
-    expect(cross.status()).toBe(400);
+    expect(cross.status()).toBe(403);
   } finally { await other.close(); }
 
   const forged = await page.request.post('/chores/series?/reviseSchedule&page=1', { form: { id: id['native'], updatedAt: 'x', title: 'Forged', effectiveDate: '2099-06-02', weekday: '3' }, headers: { origin: 'https://attacker.example.test' } });

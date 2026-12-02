@@ -198,7 +198,7 @@ for (const javaScriptEnabled of [true, false]) {
         confirm.click()
       ]);
       expect(rejected.status()).toBe(400);
-      await expect(status).toHaveText('That person is not part of this household. Reload and try again.');
+      await expect(page.getByRole('alert')).toHaveText('That person is not part of this household. Reload and try again.');
       await expect(page.getByRole('combobox', { name: 'Household', exact: true })).toHaveValue(selectedHousehold);
       await expect(member.getByText(`${target} · Child`, { exact: true })).toBeVisible();
 

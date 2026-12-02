@@ -11,7 +11,7 @@ import { expect, it } from 'vitest';
 // of it (history once kept scope and page but dropped child) still needs review and a browser test.
 
 /** Query parameters that are one-shot results of a previous action, not context to preserve. */
-const oneShot = new Set(['notice', 'welcome', 'added', 'skipped', 'success']);
+const oneShot = new Set(['notice', 'welcome', 'added', 'skipped', 'success', 'cleared', 'elsewhere']);
 
 /** Bare actions that deliberately drop the route's query context. */
 const allowed = new Map([

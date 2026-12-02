@@ -45,6 +45,23 @@ function readImportSummary(url: URL): { added: number; skipped: number } | null 
   return { added, skipped };
 }
 
+function readElsewhere(url: URL): string | null {
+  const raw = url.searchParams.get('elsewhere');
+  if (!raw || !/^\d{4}-\d{2}-\d{2}$/.test(raw)) return null;
+  try { occurrenceDates(raw, raw, [0]); return raw; } catch { return null; }
+}
+
+function calendarRedirect(url: URL, notice: string, elsewhere?: string | null): string {
+  const params = new URLSearchParams();
+  const date = url.searchParams.get('date');
+  if (date) params.set('date', date);
+  const view = url.searchParams.get('view');
+  if (view) params.set('view', view);
+  params.set('notice', notice);
+  if (elsewhere) params.set('elsewhere', elsewhere);
+  return `/calendar?${params.toString()}`;
+}
+
 export const load: PageServerLoad = async ({ request, url }) => {
   const { db, actor, householdId, role } = await principal(request);
   const settings = db.prepare('SELECT timezone FROM household_settings WHERE household_id = ?').get(householdId) as { timezone: string } | undefined;
@@ -56,7 +73,7 @@ export const load: PageServerLoad = async ({ request, url }) => {
   const { start, end } = viewRange(date, view);
   const events = listCalendarPreparation(db, actor, householdId, start, end);
   const members = db.prepare('SELECT u.id, u.name FROM active_membership m JOIN user u ON u.id = m.user_id WHERE m.household_id = ? ORDER BY u.name').all(householdId) as { id: string; name: string }[];
-  return { date, view, start, end, heading: viewHeading(date, view), today, timezone, role, events, members, inbox: listUnscheduled(db, actor, householdId), importSummary: readImportSummary(url) };
+  return { date, view, start, end, heading: viewHeading(date, view), today, timezone, role, events, members, inbox: listUnscheduled(db, actor, householdId), importSummary: readImportSummary(url), notice: url.searchParams.get('notice'), savedElsewhere: readElsewhere(url) };
 };
 
 export const actions = {
@@ -69,33 +86,44 @@ export const actions = {
       if (id) { updateEvent(db, actor, householdId, id, input); saved = id; }
       else if (inbox) saved = scheduleUnscheduled(db, actor, householdId, inbox, input);
       else saved = createEvent(db, actor, householdId, input);
+    } catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', eventError: { id, inbox, input } });
+      return fail(400, { message: 'Unable to save event. Check the date, times and details and try again.', eventError: { id, inbox, input } });
     }
-    catch { return fail(400, { message: 'Unable to save event. Check the date, times and details and try again.', eventError: { id, inbox, input } }); }
-    return { message: 'Event saved.', savedElsewhere: savedElsewhere(db, actor, householdId, url, saved) };
+    redirect(303, calendarRedirect(url, 'event-saved', savedElsewhere(db, actor, householdId, url, saved)));
   },
-  cancel: async ({ request }) => {
+  cancel: async ({ request, url }) => {
     const { db, actor, householdId, origin, role } = await principal(request);
     if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     try { if (form.get('occurrence')) cancelOccurrence(db, actor, householdId, String(form.get('id') ?? ''), String(form.get('occurrence'))); else cancelEvent(db, actor, householdId, String(form.get('id') ?? '')); }
-    catch { return fail(400, { message: 'Unable to cancel event.' }); }
-    return { message: 'Event cancelled.' };
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
+      return fail(400, { message: 'Unable to cancel event.' });
+    }
+    redirect(303, calendarRedirect(url, 'event-cancelled'));
   },
-  addInbox: async ({ request }) => {
+  addInbox: async ({ request, url }) => {
     const { db, actor, householdId, origin, role } = await principal(request);
     if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     const input = { title: String(form.get('title') ?? ''), description: String(form.get('description') ?? ''), ownerId: String(form.get('owner') ?? '') }; const id = String(form.get('id') ?? '');
     try { if (id) updateUnscheduled(db, actor, householdId, id, input); else addUnscheduled(db, actor, householdId, input); }
-    catch { return fail(400, { message: 'Unable to save item. Check the details and try again.', inboxError: { id, input } }); }
-    return { message: 'Item added.' };
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', inboxError: { id, input } });
+      return fail(400, { message: 'Unable to save item. Check the details and try again.', inboxError: { id, input } });
+    }
+    redirect(303, calendarRedirect(url, 'inbox-added'));
   },
-  archive: async ({ request }) => {
+  archive: async ({ request, url }) => {
     const { db, actor, householdId, origin, role } = await principal(request);
     if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     try { archiveUnscheduled(db, actor, householdId, String(form.get('id') ?? '')); }
-    catch { return fail(400, { message: 'Unable to archive item.' }); }
-    return { message: 'Item archived.' };
+    catch (err) {
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.' });
+      return fail(400, { message: 'Unable to archive item.' });
+    }
+    redirect(303, calendarRedirect(url, 'inbox-archived'));
   }
 } satisfies Actions;

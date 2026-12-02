@@ -70,7 +70,7 @@ test('a parent corrects an unstarted chore and cancels an unwanted one without d
   try {
     await signInAs(child, household.members['Week Kid']);
     const submit = await child.request.post('/dashboard?/transition', { form: { id: choreId, action: 'submit' }, headers: { origin } });
-    expect(submit.status()).toBe(400);
+    expect(submit.status()).toBe(403);
     const childEdit = await child.request.post('/chores/week?/edit', { form: { id: choreId, updatedAt: 'x', title: 'Child edit', assignee: 'x', dueDate: '2099-03-12' }, headers: { origin } });
     expect(childEdit.status()).toBe(403);
   } finally { await child.close(); }
