@@ -85,7 +85,7 @@ test('the packaged server started by the launcher throttles repeated failed sign
     for (const path of ['src', 'static', 'drizzle']) cpSync(join(root, path), join(app, path), { recursive: true });
     for (const path of ['package.json', 'tsconfig.json', 'vite.config.ts']) copyFileSync(join(root, path), join(app, path));
     mkdirSync(join(app, 'scripts/pilot'), { recursive: true });
-    for (const path of ['scripts/start.sh', 'scripts/pilot/launch.sh', 'scripts/migrate.ts']) copyFileSync(join(root, path), join(app, path));
+    for (const path of ['scripts/start.sh', 'scripts/pilot/launch.sh', 'scripts/pilot/envfile.mjs', 'scripts/migrate.ts']) copyFileSync(join(root, path), join(app, path));
     symlinkSync(join(root, 'node_modules'), join(app, 'node_modules'), 'dir');
     // Call the locked tools directly: pnpm in this lockfile-less copy would re-resolve and
     // reinstall dependencies through the shared node_modules link, outside the release cooldown.

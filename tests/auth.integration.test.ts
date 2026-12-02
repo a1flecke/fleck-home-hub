@@ -20,7 +20,9 @@ describe('real identity boundary', () => {
     expect(created.status).toBe(200);
     const user = (await created.json()).user;
     db.prepare('INSERT INTO household (id, name) VALUES (?, ?)').run('home-a', 'Test');
+    db.prepare('INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES (?, ?, ?, 0, 0, 0)').run('coparent', 'Co-Parent', 'coparent@example.test');
     db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run(user.id, 'home-a', 'parent');
+    db.prepare('INSERT INTO membership (user_id, household_id, role) VALUES (?, ?, ?)').run('coparent', 'home-a', 'parent');
     const auth = createAuth(db, { secret, origin, allowSignUp: false });
     expect((await auth.handler(post('sign-up/email', { ...credentials, email: 'other@example.test' }))).status).not.toBe(200);
     expect(await authorizeRequest(auth, db, new Headers(), 'home-a', 'manage')).toBe(false);

@@ -2,14 +2,13 @@ import { hashPassword } from 'better-auth/crypto';
 import type Database from 'better-sqlite3';
 import type { createAuth } from './identity';
 import { runOnboardingProvisioning } from './onboarding';
+import { isManagedEmail, MANAGED_EMAIL_DOMAIN } from './managed-email';
+
+export { isManagedEmail };
 
 const usernamePattern = /^[a-z0-9][a-z0-9._-]{2,31}$/;
-const internalDomain = '@children.fleck.invalid';
+const internalDomain = MANAGED_EMAIL_DOMAIN;
 type Config = { secret: string; origin: string };
-
-export function isManagedEmail(email: string): boolean {
-  return email.trim().toLowerCase().endsWith(internalDomain);
-}
 
 function requireParent(db: Database.Database, actor: string, householdId: string) {
   if (!db.prepare("SELECT 1 FROM active_membership WHERE user_id = ? AND household_id = ? AND role = 'parent'").get(actor, householdId)) {

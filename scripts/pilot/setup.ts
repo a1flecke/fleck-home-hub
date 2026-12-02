@@ -1,7 +1,7 @@
 // First-install orchestration for an Apple-silicon Mac on a tailnet.
 import { spawnSync } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
-import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, realpathSync } from 'node:fs';
+import { accessSync, closeSync, constants, lstatSync, mkdirSync, openSync, readFileSync, realpathSync, statSync } from 'node:fs';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { dirname, isAbsolute, join, resolve } from 'node:path';
@@ -259,10 +259,15 @@ async function awaitHealth(base: string, https: boolean) {
   return false;
 }
 
-function findMise(): string {
-  for (const dir of (process.env.PATH ?? '').split(':').filter(isAbsolute)) {
+export function findMise(pathEnv = process.env.PATH ?? ''): string {
+  for (const dir of pathEnv.split(':').filter(isAbsolute)) {
     const file = join(dir, 'mise');
-    try { accessSync(file, constants.X_OK); return file; } catch { /* continue searching */ }
+    try {
+      if (statSync(file).isFile()) {
+        accessSync(file, constants.X_OK);
+        return file;
+      }
+    } catch { /* continue searching */ }
   }
   throw new SetupError('Install mise and make it available on PATH.');
 }
