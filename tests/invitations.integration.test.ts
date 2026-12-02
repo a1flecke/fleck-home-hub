@@ -51,6 +51,8 @@ it('rolls back identity, credential, and invitation consumption when membership 
 
 it('rejects child and cross-household invitation creation', async () => {
   const { db, parent } = await fixture();
+  db.prepare("INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('coparent', 'Co-Parent', 'coparent@example.test', 0, 0, 0)").run();
+  db.prepare("INSERT INTO membership (user_id, household_id, role) VALUES ('coparent', 'house-a', 'parent')").run();
   db.prepare("UPDATE membership SET role = 'kid' WHERE user_id = ?").run(parent);
   expect(() => createInvitation(db, parent, 'house-a', 'parent')).toThrow();
   db.prepare("UPDATE membership SET role = 'parent' WHERE user_id = ?").run(parent);
@@ -104,6 +106,8 @@ it('lists household members and pending invitations only for a parent', async ()
   expect(result.invitations[0].role).toBe('kid');
   expect(JSON.stringify(result)).not.toContain('token_hash');
   expect(() => listHouseholdAccess(db, parent, 'house-b')).toThrow();
+  db.prepare("INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('coparent', 'Co-Parent', 'coparent@example.test', 0, 0, 0)").run();
+  db.prepare("INSERT INTO membership (user_id, household_id, role) VALUES ('coparent', 'house-a', 'parent')").run();
   db.prepare("UPDATE membership SET role = 'kid' WHERE user_id = ?").run(parent);
   expect(() => listHouseholdAccess(db, parent, 'house-a')).toThrow();
 });
@@ -120,10 +124,12 @@ it('revokes only an invitation in the actor’s household and rejects its redemp
 
 it('rejects an invitation after its issuing parent loses household access', async () => {
   const { db, parent } = await fixture();
+  db.prepare("INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('coparent', 'Co-Parent', 'coparent@example.test', 0, 0, 0)").run();
+  db.prepare("INSERT INTO membership (user_id, household_id, role) VALUES ('coparent', 'house-a', 'parent')").run();
   const token = createInvitation(db, parent, 'house-a', 'parent');
   db.prepare('DELETE FROM membership WHERE user_id = ?').run(parent);
   await expect(redeemInvitation(db, config, token, { name: 'Invitee', email: 'invitee@example.test', password: 'synthetic-password-123' })).rejects.toThrow();
-  expect(db.prepare('SELECT count(*) AS n FROM user').get()).toEqual({ n: 1 });
+  expect(db.prepare('SELECT count(*) AS n FROM user').get()).toEqual({ n: 2 });
 });
 
 it('does not attach an existing account to a household when its email is submitted', async () => {
@@ -178,12 +184,16 @@ it.each(['forged', 'expired', 'revoked', 'issuer removed'])('rejects a %s token 
   if (state === 'forged') token = 'a'.repeat(43);
   if (state === 'expired') db.prepare('UPDATE household_invitation SET expires_at = 0').run();
   if (state === 'revoked') db.prepare('UPDATE household_invitation SET revoked_at = 1').run();
-  if (state === 'issuer removed') db.prepare('DELETE FROM membership WHERE user_id = ?').run(parent);
+  if (state === 'issuer removed') {
+    db.prepare("INSERT INTO user (id, name, email, emailVerified, createdAt, updatedAt) VALUES ('coparent', 'Co-Parent', 'coparent@example.test', 0, 0, 0)").run();
+    db.prepare("INSERT INTO membership (user_id, household_id, role) VALUES ('coparent', 'house-a', 'parent')").run();
+    db.prepare('DELETE FROM membership WHERE user_id = ?').run(parent);
+  }
   const writer = new Database(db.name);
   writer.exec('BEGIN IMMEDIATE');
   try {
     await expect(redeemInvitation(db, config, token, { name: 'Rejected', email: 'rejected@example.test', password: 'synthetic-password-123' })).rejects.toThrow('Invalid invitation');
-    expect(db.prepare('SELECT count(*) AS n FROM user').get()).toEqual({ n: 1 });
+    expect(db.prepare('SELECT count(*) AS n FROM user').get()).toEqual({ n: state === 'issuer removed' ? 2 : 1 });
   } finally { writer.exec('ROLLBACK'); writer.close(); }
 }, 10000);
 

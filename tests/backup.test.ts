@@ -1,7 +1,8 @@
 import { expect, it } from 'vitest';
-import { copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs';
+import { execFile } from 'node:child_process';
+import { chmodSync, copyFileSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync, symlinkSync, writeFileSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import Database from 'better-sqlite3';
 import { backupDatabase } from '../src/lib/server/backup';
 import { bootstrap, addKid } from '../src/lib/server/bootstrap';
@@ -185,3 +186,62 @@ it('restores authentication, membership and verified earnings after a failed mig
     rmSync(dir, { recursive: true, force: true });
   }
 });
+
+function runCli(bin: string, args: string[], cwd: string, env: NodeJS.ProcessEnv): Promise<{ status: number | null; stdout: string; stderr: string }> {
+  return new Promise((resolveRun) => {
+    execFile(bin, args, { cwd, env, encoding: 'utf8', timeout: 10_000 }, (error, stdout, stderr) => {
+      if (!error) resolveRun({ status: 0, stdout, stderr });
+      else resolveRun({ status: typeof error.code === 'number' ? error.code : 1, stdout, stderr });
+    });
+  });
+}
+
+it('runs migrate.ts and backup-db.ts outside repo root without AUTH_SECRET and with --config-file', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'hub-cli-ops-'));
+  chmodSync(dir, 0o700);
+  const tsxBin = resolve('node_modules/.bin/tsx');
+  const migrateScript = resolve('scripts/migrate.ts');
+  const backupScript = resolve('scripts/backup-db.ts');
+  const dbPath = join(dir, 'hub.sqlite');
+  const backupFromEnv = join(dir, 'backup-env.sqlite');
+  const backupFromConfig = join(dir, 'backup-config.sqlite');
+  const confPath = join(dir, 'hub.conf');
+  const secretValue = 'synthetic-secret-must-never-appear-in-stderr-output';
+  try {
+    // Initialize an empty SQLite file so migrate.ts can open it with fileMustExist.
+    const empty = new Database(dbPath);
+    empty.close();
+
+    // 1) Run from outside repo root with ONLY DATABASE_PATH (no AUTH_SECRET / AUTH_ORIGIN).
+    const baseEnv: NodeJS.ProcessEnv = { PATH: process.env.PATH, HOME: process.env.HOME };
+    const envMigrate = await runCli(tsxBin, [migrateScript], dir, { ...baseEnv, DATABASE_PATH: dbPath });
+    expect(envMigrate.status, envMigrate.stderr).toBe(0);
+    expect(envMigrate.stdout).toContain('Migrations completed.');
+
+    writeFileSync(confPath, `DATABASE_PATH=${dbPath}\nAUTH_SECRET=${secretValue}\nAUTH_ORIGIN=https://hub.example.test\n`, { mode: 0o600 });
+
+    // 2) Exercise env-only backup, --config-file migrate/backup, and missing-DB failure concurrently.
+    const [envBackup, confMigrate, confBackup, missingMigrate] = await Promise.all([
+      runCli(tsxBin, [backupScript, backupFromEnv], dir, { ...baseEnv, DATABASE_PATH: dbPath }),
+      runCli(tsxBin, [migrateScript, '--config-file', confPath], dir, baseEnv),
+      runCli(tsxBin, [backupScript, '--config-file', confPath, backupFromConfig], dir, baseEnv),
+      runCli(tsxBin, [migrateScript], dir, { ...baseEnv, DATABASE_PATH: join(dir, 'does-not-exist.sqlite') })
+    ]);
+    expect(envBackup.status, envBackup.stderr).toBe(0);
+    expect(envBackup.stdout).toContain('Backup created and integrity checked.');
+    expect(existsSync(backupFromEnv)).toBe(true);
+    expect(confMigrate.status, confMigrate.stderr).toBe(0);
+    expect(confBackup.status, confBackup.stderr).toBe(0);
+    expect(existsSync(backupFromConfig)).toBe(true);
+    expect(missingMigrate.status).toBe(1);
+    expect(missingMigrate.stderr).toMatch(/unable to open|exist|missing/i);
+
+    // 3) Failure reports specific cause without leaking config secrets.
+    const dupBackup = await runCli(tsxBin, [backupScript, '--config-file', confPath, backupFromConfig], dir, baseEnv);
+    expect(dupBackup.status).toBe(1);
+    expect(dupBackup.stderr).toMatch(/already exists/i);
+    expect(dupBackup.stderr).not.toContain(secretValue);
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}, 20_000);
