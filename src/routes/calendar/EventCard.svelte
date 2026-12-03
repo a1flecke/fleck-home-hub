@@ -8,12 +8,12 @@
   import { eventTimeLabel } from '../../lib/calendar/presentation';
   import type { EventInput } from '../../lib/server/calendar';
   type Member = { id: string; name: string };
-  type Occurrence = { id: string; title: string; date: string; seriesDate: string; startTime: string | null; endTime: string | null; allDay: boolean; weekdays: number[]; participants: string[]; description: string | null; location: string | null; checklists: PreparationProgress[] };
+  type Occurrence = { id: string; title: string; date: string; seriesDate: string; startTime: string | null; endTime: string | null; allDay: boolean; weekdays: number[]; participants: string[]; description: string | null; location: string | null; shared?: boolean; checklists: PreparationProgress[] };
   let { event, members, role, error, action, preparationContext, titleAs = 'h3' }: {
     event: Occurrence;
     members: Member[];
     role: 'parent' | 'kid';
-    error?: { id: string; inbox: string; input: EventInput };
+    error?: { id: string; inbox: string; input: EventInput & { shared?: boolean } };
     action: (name: string) => string;
     preparationContext: string;
     titleAs?: 'h3' | 'h4';

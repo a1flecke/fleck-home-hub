@@ -2,6 +2,7 @@
   import { resolve } from '$app/paths';
   import { viewHeading } from '../../lib/calendar/navigation';
   import { addCalendarDays } from '../../lib/calendar/dates';
+  import { formatShortDate } from '../../lib/dates/format';
   import { eventTimeLabel, groupByDate, sortOccurrences } from '../../lib/calendar/presentation';
   import GettingReady from './GettingReady.svelte';
   import type { PageData } from './$types';
@@ -197,7 +198,7 @@
   <article class="mt-4 rounded-2xl border border-stone-200 bg-stone-50 p-4" aria-label={`Chore: ${chore.title}`}>
     <h3 class="text-xl font-bold">{chore.title}</h3>
     {#if chore.description}<p class="mt-1 text-stone-700">{chore.description}</p>{/if}
-    <p class="mt-2 text-sm text-stone-600">Due {chore.dueDate}{chore.rewardCents ? ` · ${money(chore.rewardCents)} reward` : ''}</p>
+    <p class="mt-2 text-sm text-stone-600">Due <time datetime={chore.dueDate}>{formatShortDate(chore.dueDate)}</time>{chore.rewardCents ? ` · ${money(chore.rewardCents)} reward` : ''}</p>
     {#if chore.status === 'todo'}
       <p class="mt-2 font-semibold">{chore.dueDate < data.today ? 'Overdue' : 'To do'}</p>
     {:else if chore.status === 'pending_verification'}

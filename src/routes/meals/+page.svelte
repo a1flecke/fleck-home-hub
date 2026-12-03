@@ -58,10 +58,9 @@
     {#each data.weekDays as day (day.date)}
       <section aria-label={`Meals for ${day.date}`} class="mt-5 rounded-2xl bg-white p-5 shadow-sm">
         <div class="flex flex-wrap items-center justify-between gap-2">
-          <h2 class="text-2xl font-bold">Meals for {day.date}</h2>
+          <h2 aria-label={`Meals for ${day.date}`} class="text-2xl font-bold">{day.label}</h2>
           {#if day.isToday}<span class="rounded-full bg-teal-50 px-3 py-1 text-sm font-bold text-teal-900">Today</span>{/if}
         </div>
-        <p class="text-sm text-slate-700">{day.label}</p>
         {#if data.role === 'parent'}
           <a href={resolve(`/meals?date=${day.date}&plan=1#add-meal`)} aria-label={`${day.meals.length ? 'Add another meal' : 'Plan a meal'} for ${day.date}`} class="mt-2 inline-block py-2 text-teal-700 underline">{day.meals.length ? 'Add another meal' : 'Plan a meal'}</a>
         {/if}

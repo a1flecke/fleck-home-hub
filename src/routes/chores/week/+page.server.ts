@@ -4,6 +4,7 @@ import { localDate } from '../../../lib/chores/recurrence';
 import { choreWeekDates, choreWeekLabel, choreWeekReturnUrl, choreWeekStart, isChoreWeekDate, shiftChoreWeek } from '../../../lib/chores/week';
 import { isChoreStatusFilter, loadChoreWeek } from '../../../lib/server/chore-week';
 import { cancelChore, ChoreChangeError, createChore, editChore } from '../../../lib/server/chores';
+import { setDisplayVisibility } from '../../../lib/server/display';
 import { generateOccurrences } from '../../../lib/server/recurring';
 import { requestAccess } from '../../../lib/server/request-access';
 
@@ -49,8 +50,19 @@ export const load: PageServerLoad = async ({ request, url }) => {
     : today >= board.start && today <= board.end ? today : board.start;
   const children = board.children;
   const reusedCount = /^\d{1,2}$/.test(url.searchParams.get('count') ?? '') ? Number(url.searchParams.get('count')) : 0;
+  const sharedChores = new Set(
+    (db.prepare('SELECT chore_id FROM display_chore WHERE household_id = ?').all(householdId) as { chore_id: string }[]).map(row => row.chore_id)
+  );
+  const days = board.days.map(day => ({
+    ...day,
+    children: day.children.map(child => ({
+      ...child,
+      chores: child.chores.map(chore => ({ ...chore, shared: sharedChores.has(chore.id) }))
+    }))
+  }));
   return {
     ...board,
+    days,
     timezone,
     today,
     weekLabel: choreWeekLabel(board.start),
@@ -77,17 +89,19 @@ export const actions: Actions = {
     const assignee = String(form.get('assignee') ?? '');
     const dueDate = String(form.get('dueDate') ?? '');
     const reward = String(form.get('reward') ?? '').trim();
-    const createError = { title, description, assignee, dueDate, reward };
+    const shared = form.get('shared') === 'yes';
+    const createError = { title, description, assignee, dueDate, reward, shared };
     if (reward && !/^\d{1,7}(?:\.\d{1,2})?$/.test(reward)) return fail(400, { message: 'Enter a valid reward amount.', createError });
     if (!isChoreWeekDate(dueDate)) return fail(400, { message: 'Choose a valid due date.', createError });
     try {
-      createChore(db, userId, householdId, {
+      const choreId = createChore(db, userId, householdId, {
         title,
         description,
         assigneeId: assignee,
         dueDate,
         rewardCents: reward ? Math.round(Number(reward) * 100) : null
       });
+      if (shared) setDisplayVisibility(db, userId, householdId, 'chore', choreId, true);
     } catch {
       return fail(400, { message: 'Unable to add chore. Check the details and try again.', createError });
     }
@@ -104,7 +118,9 @@ export const actions: Actions = {
     const assignee = String(form.get('assignee') ?? '');
     const dueDate = String(form.get('dueDate') ?? '');
     const reward = String(form.get('reward') ?? '').trim();
-    const editError = { id, updatedAt, title, description, assignee, dueDate, reward };
+    const shared = form.get('shared') === 'yes';
+    const hasSharedField = form.has('sharedField') || form.has('shared');
+    const editError = { id, updatedAt, title, description, assignee, dueDate, reward, shared };
     if (reward && !/^\d{1,7}(?:\.\d{1,2})?$/.test(reward)) return fail(400, { message: 'Enter a valid reward amount.', editError });
     if (!isChoreWeekDate(dueDate)) return fail(400, { message: 'Choose a valid due date.', editError });
     try {
@@ -115,6 +131,7 @@ export const actions: Actions = {
         dueDate,
         rewardCents: reward ? Math.round(Number(reward) * 100) : null
       });
+      if (hasSharedField) setDisplayVisibility(db, userId, householdId, 'chore', id, shared);
     } catch (cause) {
       if (cause instanceof ChoreChangeError && cause.code === 'stale') return fail(409, { message: 'This chore changed in another view. Refresh the week and try again.', editError });
       if (cause instanceof ChoreChangeError && cause.code === 'recurring') return fail(400, { message: 'Repeating chores are changed through their schedule.', editError });

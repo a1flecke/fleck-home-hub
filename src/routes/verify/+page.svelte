@@ -1,5 +1,6 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
+  import { formatShortDate } from '../../lib/dates/format';
   import { groupReviewItems } from '../../lib/chores/review';
   import type { PageData } from './$types';
   type ReviewError = { id: string; action: string; reason: string };
@@ -77,7 +78,7 @@
             <article class="mt-4 rounded-2xl bg-white p-5 shadow-sm" aria-label={`Review ${chore.title}`}>
               <h4 class="text-lg font-bold">{chore.title}</h4>
               {#if chore.description}<p class="mt-1">{chore.description}</p>{/if}
-              <p class="mt-2 text-sm">Due {chore.dueDate} · <strong>{!chore.rewardCents ? 'No reward' : `${money(chore.rewardCents)} pending reward`}</strong></p>
+              <p class="mt-2 text-sm">Due <time datetime={chore.dueDate}>{formatShortDate(chore.dueDate)}</time> · <strong>{!chore.rewardCents ? 'No reward' : `${money(chore.rewardCents)} pending reward`}</strong></p>
               <p class="text-sm">Not yet earned until verified.</p>
               <form method="POST" action={'?/review&page=' + data.page + (data.childId ? '&child=' + encodeURIComponent(data.childId) : '')} class="mt-4 grid gap-3">
                 <input type="hidden" name="id" value={chore.id} />

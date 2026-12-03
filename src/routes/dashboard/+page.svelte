@@ -6,12 +6,13 @@
   import Disclosure from '../calendar/Disclosure.svelte';
   import { viewHeading } from '../../lib/calendar/navigation';
   import { addCalendarDays } from '../../lib/calendar/dates';
+  import { formatShortDate } from '../../lib/dates/format';
   import { eventTimeLabel, groupByDate, sortOccurrences } from '../../lib/calendar/presentation';
   import GettingReady from './GettingReady.svelte';
   import KidDay from './KidDay.svelte';
   import type { PageData } from './$types';
   type PayoutError = { child: string; amount: string; date: string; note: string; requestId: string };
-  type FormResult = { ok?: boolean; message: string; createError?: { title: string; description: string; assignee: string; dueDate: string; reward: string }; correctionError?: { id: string; reason: string }; payoutError?: PayoutError; reworkError?: { id: string; reason: string } };
+  type FormResult = { ok?: boolean; message: string; createError?: { title: string; description: string; assignee: string; dueDate: string; reward: string; shared?: boolean }; correctionError?: { id: string; reason: string }; payoutError?: PayoutError; reworkError?: { id: string; reason: string } };
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
   let createError = $derived(form?.createError);
   let createTitle = $derived(createError?.title ?? '');
@@ -219,6 +220,7 @@
           <label>Assigned child<select name="assignee" class="mt-1 w-full rounded-lg border p-3">{#each data.children as child (child.id)}<option value={child.id} selected={child.id === createError?.assignee}>{child.name}</option>{/each}</select></label>
           <label>Due date<input name="dueDate" type="date" required bind:value={createDueDate} class="mt-1 w-full rounded-lg border p-3" /></label>
           <label>Reward in dollars<input name="reward" type="number" min="0" max="1000000" step="0.01" defaultValue={createReward} class="mt-1 w-full rounded-lg border p-3" /></label>
+          <label class="flex items-center gap-3"><input type="checkbox" name="shared" value="yes" defaultChecked={createError?.shared ?? false} class="h-5 w-5" />Share on family display</label>
           <button class="rounded-xl bg-teal-700 px-4 py-3 font-bold text-white">Add chore</button>
         </form>
       {:else}<p class="mt-3">Add a child account before assigning a chore.</p>{/if}
@@ -236,7 +238,7 @@
           <article class="mt-4 rounded-2xl bg-white p-5 shadow-sm">
             <h4 class="text-lg font-bold">{chore.title}</h4>
             {#if chore.description}<p class="mt-1">{chore.description}</p>{/if}
-            <p class="mt-2 text-sm">{data.role === 'parent' ? `${chore.childName} · ` : ''}Due {chore.dueDate} {chore.rewardCents ? `· ${money(chore.rewardCents)} reward` : ''}</p>
+            <p class="mt-2 text-sm">{data.role === 'parent' ? `${chore.childName} · ` : ''}Due <time datetime={chore.dueDate}>{formatShortDate(chore.dueDate)}</time> {chore.rewardCents ? `· ${money(chore.rewardCents)} reward` : ''}</p>
             {#if chore.status === 'todo'}<p class="mt-3 font-semibold">{chore.dueDate < data.today ? 'Overdue' : 'To do'}</p>
             {:else if chore.status === 'pending_verification'}<p class="mt-3 font-semibold">Waiting for parent verification</p>
             {:else if chore.status === 'needs_rework'}<p class="mt-3 font-semibold">Needs rework</p>{#if chore.reworkReason}<p>{chore.reworkReason}</p>{/if}
@@ -258,7 +260,7 @@
           <article class="mt-4 rounded-2xl bg-white p-5 shadow-sm">
             <h4 class="text-lg font-bold">{chore.title}</h4>
             {#if chore.description}<p class="mt-1">{chore.description}</p>{/if}
-            <p class="mt-2 text-sm">{data.role === 'parent' ? `${chore.childName} · ` : ''}Due {chore.dueDate} {chore.rewardCents ? `· ${money(chore.rewardCents)} reward` : ''}</p>
+            <p class="mt-2 text-sm">{data.role === 'parent' ? `${chore.childName} · ` : ''}Due <time datetime={chore.dueDate}>{formatShortDate(chore.dueDate)}</time> {chore.rewardCents ? `· ${money(chore.rewardCents)} reward` : ''}</p>
             <p class="mt-3 font-semibold">{chore.rewardCents ? `Approved! You earned ${money(chore.rewardCents)}!` : 'Approved! Great work!'}</p>
           </article>
         {/each}

@@ -1,6 +1,7 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import { changeChore, createChore } from '../../lib/server/chores';
+import { setDisplayVisibility } from '../../lib/server/display';
 import type { ChoreAction } from '../../lib/chores/domain';
 import { reviewReason } from '../../lib/chores/review';
 import { localDate } from '../../lib/chores/recurrence';
@@ -91,11 +92,13 @@ export const actions: Actions = {
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
     const reward = String(form.get('reward') ?? '').trim();
-    const createError = { title: String(form.get('title') ?? ''), description: String(form.get('description') ?? ''), assignee: String(form.get('assignee') ?? ''), dueDate: String(form.get('dueDate') ?? ''), reward };
+    const shared = form.get('shared') === 'yes';
+    const createError = { title: String(form.get('title') ?? ''), description: String(form.get('description') ?? ''), assignee: String(form.get('assignee') ?? ''), dueDate: String(form.get('dueDate') ?? ''), reward, shared };
     if (reward && !/^\d{1,7}(?:\.\d{1,2})?$/.test(reward)) return fail(400, { message: 'Enter a valid reward amount.', createError });
     const cents = reward ? Math.round(Number(reward) * 100) : null;
     try {
-      createChore(db, userId, householdId, { title: String(form.get('title') ?? ''), description: String(form.get('description') ?? ''), assigneeId: String(form.get('assignee') ?? ''), dueDate: String(form.get('dueDate') ?? ''), rewardCents: cents });
+      const choreId = createChore(db, userId, householdId, { title: String(form.get('title') ?? ''), description: String(form.get('description') ?? ''), assigneeId: String(form.get('assignee') ?? ''), dueDate: String(form.get('dueDate') ?? ''), rewardCents: cents });
+      if (shared) setDisplayVisibility(db, userId, householdId, 'chore', choreId, true);
     } catch (err) {
       if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', createError });
       return fail(400, { message: 'Unable to add chore. Check the details and try again.', createError });
