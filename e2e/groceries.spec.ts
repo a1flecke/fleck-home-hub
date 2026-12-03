@@ -511,7 +511,7 @@ test('the grocery data endpoint requires a session and never crosses households'
     const body = await response.json() as { items: Record<string, unknown>[] };
     const item = body.items.find(value => value.name === name);
     expect(item).toMatchObject({ name, quantity: '2', unit: '', completed: false });
-    expect(Object.keys(item ?? {}).sort()).toEqual(['completed', 'id', 'name', 'quantity', 'unit', 'version']);
+    expect(Object.keys(item ?? {}).sort()).toEqual(['category', 'completed', 'id', 'name', 'quantity', 'unit', 'version']);
   } finally { await kidContext.close(); }
 
   const otherContext = await browser.newContext();

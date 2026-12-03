@@ -2,7 +2,7 @@ export const GROCERY_REFRESH_INTERVAL_MS = 25_000;
 export const GROCERY_REFRESH_TIMEOUT_MS = 8_000;
 export const GROCERY_DATA_PATH = '/groceries/data';
 
-export type GroceryDraft = { name: string; quantity: string; unit: string };
+export type GroceryDraft = { name: string; quantity: string; unit: string; category?: string };
 
 export type GroceryLiveItem = GroceryDraft & {
   id: string;
@@ -13,11 +13,11 @@ export type GroceryLiveItem = GroceryDraft & {
 export type GroceryRefreshStatus = 'ok' | 'transient' | 'unauthenticated' | 'forbidden';
 
 export function groceryDraftIsDirty(draft: GroceryDraft, saved: GroceryDraft): boolean {
-  return draft.name !== saved.name || draft.quantity !== saved.quantity || draft.unit !== saved.unit;
+  return draft.name !== saved.name || draft.quantity !== saved.quantity || draft.unit !== saved.unit || (draft.category ?? '') !== (saved.category ?? '');
 }
 
 export function groceryAddDraftExists(draft: GroceryDraft & { allowDuplicate: boolean }): boolean {
-  return draft.name !== '' || draft.quantity !== '' || draft.unit !== '' || draft.allowDuplicate;
+  return draft.name !== '' || draft.quantity !== '' || draft.unit !== '' || (draft.category ?? '') !== '' || draft.allowDuplicate;
 }
 
 /**
@@ -65,7 +65,7 @@ export function initialGroceryState(
   }
   const missing = !serverItems.some(item => item.id === formEdit.id);
   const items = missing
-    ? [...serverItems, { id: formEdit.id, name: formEdit.name, quantity: formEdit.quantity, unit: formEdit.unit, completed: formEdit.completed, version: formEdit.version }]
+    ? [...serverItems, { id: formEdit.id, name: formEdit.name, quantity: formEdit.quantity, unit: formEdit.unit, category: formEdit.category ?? '', completed: formEdit.completed, version: formEdit.version }]
     : serverItems;
   return {
     items,
@@ -96,11 +96,13 @@ export function parseGroceryItems(payload: unknown): GroceryLiveItem[] | null {
     const value = item as Record<string, unknown>;
     if (typeof value.id !== 'string' || typeof value.name !== 'string' || typeof value.quantity !== 'string' ||
         typeof value.unit !== 'string' || typeof value.completed !== 'boolean' || typeof value.version !== 'number') return null;
+    if (value.category !== undefined && typeof value.category !== 'string') return null;
     parsed.push({
       id: value.id,
       name: value.name,
       quantity: value.quantity,
       unit: value.unit,
+      ...(typeof value.category === 'string' ? { category: value.category } : {}),
       completed: value.completed,
       version: value.version
     });
