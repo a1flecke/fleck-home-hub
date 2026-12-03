@@ -1,4 +1,7 @@
 import type Database from 'better-sqlite3';
+import { addCalendarDays } from '../calendar/dates';
+import { listExpenses } from './expenses';
+import { listExpensePayments } from './expense-payments';
 import { balance } from './payouts';
 
 export const DASHBOARD_SECTION_LIMIT = 10;
@@ -220,4 +223,55 @@ export function listPayoutHistory(db: Database.Database, input: ChoreAudience & 
     WHERE p.household_id = ? AND p.child_id = ?
     ORDER BY p.paid_date DESC, p.created_at DESC, p.id DESC LIMIT ? OFFSET ?`).all(input.householdId, input.childId, pageSize, (page - 1) * pageSize) as PayoutRow[];
   return { child, balance: { earned: amounts.earned, paid: amounts.paid, owed: amounts.owed }, pendingCount: pending.count, pendingCents: pending.cents, items: pageItems, total, page, pageSize, pageCount };
+}
+
+export type DashboardExpenseItem = {
+  id: string;
+  title: string;
+  date: string;
+  amountCents: number;
+  overdue: boolean;
+};
+
+export type DashboardExpenseSummary = {
+  overdueCount: number;
+  overdueCents: number;
+  upcomingCount: number;
+  upcomingCents: number;
+  items: DashboardExpenseItem[];
+};
+
+const DASHBOARD_EXPENSE_PREVIEW_LIMIT = 5;
+
+export function dashboardExpenseSummary(db: Database.Database, actorId: string, householdId: string, today: string): DashboardExpenseSummary {
+  const overdueThrough = addCalendarDays(today, -1);
+  const overdueFrom = addCalendarDays(overdueThrough, -89);
+  const upcomingThrough = addCalendarDays(today, 6);
+
+  const past = listExpenses(db, actorId, householdId, overdueFrom, overdueThrough);
+  const upcoming = listExpenses(db, actorId, householdId, today, upcomingThrough);
+  const payments = [
+    ...listExpensePayments(db, actorId, householdId, overdueFrom, overdueThrough),
+    ...listExpensePayments(db, actorId, householdId, today, upcomingThrough)
+  ];
+  const paidKeys = new Set(
+    payments
+      .filter(payment => !payment.reversedAt)
+      .map(payment => `${payment.expenseId}/${payment.scheduledDate}`)
+  );
+
+  const unpaidOverdue = past
+    .filter(item => !paidKeys.has(`${item.id}/${item.date}`))
+    .map(item => ({ id: item.id, title: item.title, date: item.date, amountCents: item.amountCents, overdue: true }));
+  const unpaidUpcoming = upcoming
+    .filter(item => !paidKeys.has(`${item.id}/${item.date}`))
+    .map(item => ({ id: item.id, title: item.title, date: item.date, amountCents: item.amountCents, overdue: false }));
+
+  return {
+    overdueCount: unpaidOverdue.length,
+    overdueCents: unpaidOverdue.reduce((total, item) => total + item.amountCents, 0),
+    upcomingCount: unpaidUpcoming.length,
+    upcomingCents: unpaidUpcoming.reduce((total, item) => total + item.amountCents, 0),
+    items: [...unpaidOverdue, ...unpaidUpcoming].slice(0, DASHBOARD_EXPENSE_PREVIEW_LIMIT)
+  };
 }

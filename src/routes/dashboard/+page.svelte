@@ -39,21 +39,27 @@
   let pendingTotal = $derived(data.counts.review);
   let pendingCents = $derived(data.pendingRewards);
   const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
+  const todayLabel = () => new Intl.DateTimeFormat('en-US', { weekday: 'long', month: 'long', day: 'numeric', timeZone: 'UTC' }).format(new Date(`${data.today}T00:00:00.000Z`));
 </script>
 <svelte:head><title>My day · Fleck Home Hub</title></svelte:head>
 {#if data.role === 'kid'}
   <KidDay {data} {form} />
 {:else}
-<main class="mx-auto max-w-4xl px-5 py-8">
-  <nav aria-label="Chore shortcuts" class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
-    {#if data.role === 'parent'}
-      <a href={resolve('/verify')} class="text-teal-700 underline">Review chores{pendingTotal ? ` (${pendingTotal})` : ''}</a>
-      <a href={resolve('/chores/series')} class="text-teal-700 underline">Recurring chores{data.activeSeries ? ` (${data.activeSeries})` : ''}</a>
-    {/if}
-    <a href={resolve('/chores/history?scope=verified')} class="text-teal-700 underline">{data.role === 'parent' ? 'Chore history' : 'My chore history'}</a>
-  </nav>
-  <h1 class="mt-6 text-3xl font-bold">{data.role === 'parent' ? `Hello, ${data.name}` : `${data.name}'s My Day`}</h1>
-  <p class="mt-2">{data.role === 'parent' ? 'Parent dashboard' : 'Your day'}</p>
+<main class="mx-auto max-w-5xl px-5 py-8 text-stone-900">
+  <header class="flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <p class="text-sm font-semibold uppercase tracking-wide text-teal-800">{todayLabel()}</p>
+      <h1 class="mt-1 text-3xl font-bold">{data.role === 'parent' ? `Hello, ${data.name}` : `${data.name}'s My Day`}</h1>
+      <p class="mt-1 text-stone-700">{data.role === 'parent' ? 'Parent dashboard' : 'Your day'}</p>
+    </div>
+    <nav aria-label="Chore shortcuts" class="flex flex-wrap gap-2 text-sm">
+      {#if data.role === 'parent'}
+        <a href={resolve('/verify')} class="rounded-xl border border-teal-700 px-3 py-2 font-semibold text-teal-800">Review chores{pendingTotal ? ` (${pendingTotal})` : ''}</a>
+        <a href={resolve('/chores/series')} class="rounded-xl border border-stone-300 bg-white px-3 py-2 font-semibold text-teal-800">Recurring chores{data.activeSeries ? ` (${data.activeSeries})` : ''}</a>
+      {/if}
+      <a href={resolve('/chores/history?scope=verified')} class="rounded-xl border border-stone-300 bg-white px-3 py-2 font-semibold text-teal-800">{data.role === 'parent' ? 'Chore history' : 'My chore history'}</a>
+    </nav>
+  </header>
   {#if data.onboardingPending}
     <section aria-label="Family setup" class="mt-5 rounded-2xl bg-teal-50 p-5">
       <h2 class="text-lg font-bold">Make yourself at home</h2>
@@ -66,64 +72,8 @@
       <p class="mt-1">Your family’s hub is ready. Use the links above to plan your day, or start with a chore below.</p>
     </section>
   {/if}
-  <GettingReady preparations={data.preparations} />
-  <section aria-labelledby="coming-up-heading" class="mt-6 rounded-2xl bg-white p-5 shadow-sm">
-    <div class="flex flex-wrap items-baseline justify-between gap-2">
-      <h2 id="coming-up-heading" class="text-xl font-bold">Coming up</h2>
-      <a href={resolve(`/calendar?date=${data.today}&view=week`)} class="font-semibold text-teal-700 underline">View calendar</a>
-    </div>
-    {#if !data.upcomingEvents.length}
-      <p class="mt-2">Nothing coming up in the next seven days.</p>
-    {:else}
-      {#each upcomingGroups as group (group.date)}
-        <div class="mt-4">
-          <h3 class="font-semibold">{viewHeading(group.date, 'day')}</h3>
-          <ul class="mt-1 space-y-1">
-            {#each group.events as event (event.id)}
-              <li><a href={resolve(`/calendar?date=${group.date}&view=day`)} class="text-teal-800 underline"><span class="font-semibold">{eventTimeLabel(event)}</span> {event.title}</a></li>
-            {/each}
-          </ul>
-        </div>
-      {/each}
-      {#if hiddenUpcoming > 0}<p class="mt-3 text-sm"><a href={resolve(`/calendar?date=${firstHiddenDate}&view=day`)} class="font-semibold text-teal-700 underline">+{hiddenUpcoming} more</a></p>{/if}
-    {/if}
-    {#if data.role === 'parent'}<a href={resolve(`/calendar?date=${data.today}&view=day`)} class="mt-3 inline-block py-2 font-semibold text-teal-700">Add an event</a>{/if}
-  </section>
-  {#if data.role === 'parent'}
-    <section aria-label="Tonight's meal" class="mt-6 rounded-2xl bg-white p-5 shadow-sm">
-      <h2 class="text-xl font-bold">Tonight's meal</h2>
-      {#each data.meals as meal (meal.id)}
-        {@const attribution = recipeAttribution(meal.source, meal.recipeUrl)}
-        <article class="mt-4"><h3 class="font-bold">{meal.title}</h3>{#if meal.time}<p>{meal.time}</p>{/if}{#if meal.servings}<p>Serves {meal.servings}</p>{/if}<RecipeCredit source={meal.source} recipeUrl={meal.recipeUrl} /><RecipeDetails details={meal.recipeDetails} />{#if meal.ingredients}{#if attribution?.verifiedSource}<p class="mt-2 text-sm font-semibold">Family-entered ingredients</p>{/if}<p class="mt-1 whitespace-pre-line">{meal.ingredients}</p>{/if}</article>
-      {:else}<p class="mt-2">No meals planned for today.</p>{/each}
-      <div class="mt-3 flex flex-wrap gap-x-4">
-        <a href={resolve(`/meals?date=${data.today}`)} class="inline-block py-2 text-teal-700">Open today in the planner</a>
-        <a href={resolve(`/meals/shop?week=${data.today}`)} class="inline-block py-2 text-teal-700">Shop this week</a>
-      </div>
-    </section>
-    <section aria-label="Next seven dinners" class="mt-6 rounded-2xl bg-white p-5 shadow-sm">
-      <h2 class="text-xl font-bold">Next seven dinners</h2>
-      <p class="mt-1 text-sm text-slate-700">Today through {data.dinnerEnd}. {data.missingDinnerDays.length ? `${data.missingDinnerDays.length} ${data.missingDinnerDays.length === 1 ? 'night still needs' : 'nights still need'} a plan.` : 'Every night has a plan.'}</p>
-      {#each data.dinnerDays as day (day.date)}
-        <div class="mt-4 border-t border-slate-200 pt-3 first:border-0 first:pt-0">
-          <h3 class="font-bold">{day.label} · {day.date}{#if day.isToday} · Today{/if}</h3>
-          {#if day.meals.length}
-            <ul class="mt-1">{#each day.meals as meal (meal.id)}<li>{meal.title}{#if meal.time} · {meal.time}{/if}</li>{/each}</ul>
-            <a href={resolve(`/meals?date=${day.date}`)} aria-label={`Open meals for ${day.date}`} class="mt-1 inline-block py-2 text-teal-700 underline">Open day</a>
-          {:else}
-            <p class="mt-1 text-slate-700">No dinner planned.</p>
-            <a href={resolve(`/meals?date=${day.date}&plan=1#add-meal`)} aria-label={`Plan dinner for ${day.date}`} class="mt-1 inline-block py-2 text-teal-700 underline">Plan dinner</a>
-          {/if}
-        </div>
-      {/each}
-      <div class="mt-4 flex flex-wrap gap-x-4">
-        <a href={resolve('/meals')} class="inline-block py-2 text-teal-700">Open the weekly planner</a>
-        <a href={resolve('/meals/again')} class="inline-block py-2 text-teal-700">Plan a favorite again</a>
-      </div>
-    </section>
-  {/if}
   {#if pendingTotal}
-    <section aria-label="Review status" class="mt-6 rounded-2xl bg-amber-50 p-5">
+    <section aria-label="Review status" class="mt-5 rounded-2xl bg-amber-50 p-5">
       <h2 class="text-xl font-bold">{data.role === 'parent' ? 'Chores waiting for you' : 'Waiting for a parent'}</h2>
       {#if data.role === 'parent'}
         <p class="mt-2"><a href={resolve('/verify')} class="font-semibold text-teal-800 underline">{pendingTotal} {pendingTotal === 1 ? 'submission is' : 'submissions are'} waiting for review · {money(pendingCents)} in pending rewards.</a></p>
@@ -135,6 +85,112 @@
   {/if}
   {#if data.notice === 'created'}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">Chore added.</p>{/if}
   {#if form?.message}<p role={form.ok ? 'status' : 'alert'} class={form.ok ? 'mt-4 rounded-xl bg-teal-50 p-4 text-teal-900' : 'mt-4 rounded-xl bg-rose-50 p-4'}>{form.message}</p>{/if}
+  <GettingReady preparations={data.preparations} />
+
+  <div class="mt-6 grid gap-5 md:grid-cols-2">
+    <section aria-labelledby="coming-up-heading" class="rounded-2xl bg-white p-5 shadow-sm">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 id="coming-up-heading" class="text-xl font-bold">Coming up</h2>
+        <a href={resolve(`/calendar?date=${data.today}&view=week`)} class="text-sm font-semibold text-teal-700 underline">View calendar</a>
+      </div>
+      {#if !data.upcomingEvents.length}
+        <p class="mt-3 text-stone-700">Nothing coming up in the next seven days.</p>
+      {:else}
+        {#each upcomingGroups as group (group.date)}
+          <div class="mt-3">
+            <h3 class="text-sm font-semibold text-stone-700">{viewHeading(group.date, 'day')}</h3>
+            <ul class="mt-1 space-y-1">
+              {#each group.events as event (event.id)}
+                <li><a href={resolve(`/calendar?date=${group.date}&view=day`)} class="text-teal-800 underline"><span class="font-semibold">{eventTimeLabel(event)}</span> {event.title}</a></li>
+              {/each}
+            </ul>
+          </div>
+        {/each}
+        {#if hiddenUpcoming > 0}<p class="mt-3 text-sm"><a href={resolve(`/calendar?date=${firstHiddenDate}&view=day`)} class="font-semibold text-teal-700 underline">+{hiddenUpcoming} more</a></p>{/if}
+      {/if}
+      {#if data.role === 'parent'}<a href={resolve(`/calendar?date=${data.today}&view=day`)} class="mt-3 inline-block py-1 text-sm font-semibold text-teal-700 underline">Add an event</a>{/if}
+    </section>
+
+    {#if data.role === 'parent' && data.expenseSummary}
+      {@const bills = data.expenseSummary}
+      <section aria-labelledby="bills-heading" class="rounded-2xl bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 id="bills-heading" class="text-xl font-bold">Bills due soon</h2>
+          <a href={resolve('/expenses')} class="text-sm font-semibold text-teal-700 underline">View all expenses</a>
+        </div>
+        {#if bills.overdueCount === 0 && bills.upcomingCount === 0}
+          <p class="mt-3 text-stone-700">No unpaid bills due in the next seven days.</p>
+        {:else}
+          <div class="mt-3 flex flex-wrap gap-2 text-sm">
+            {#if bills.overdueCount > 0}
+              <span class="rounded-full bg-rose-100 px-3 py-1 font-semibold text-rose-900">{bills.overdueCount} overdue · {money(bills.overdueCents)}</span>
+            {/if}
+            {#if bills.upcomingCount > 0}
+              <span class="rounded-full bg-amber-100 px-3 py-1 font-semibold text-amber-950">{bills.upcomingCount} due this week · {money(bills.upcomingCents)}</span>
+            {/if}
+          </div>
+          <ul class="mt-3 divide-y divide-stone-200">
+            {#each bills.items as item (`${item.id}/${item.date}`)}
+              <li class="flex items-baseline justify-between gap-3 py-2 text-sm">
+                <div>
+                  <p class="font-semibold">{item.title}</p>
+                  <p class={item.overdue ? 'text-rose-800' : 'text-stone-600'}>{item.overdue ? 'Overdue' : 'Due'} {item.date}</p>
+                </div>
+                <p class="font-semibold tabular-nums">{money(item.amountCents)}</p>
+              </li>
+            {/each}
+          </ul>
+          {#if bills.overdueCount + bills.upcomingCount > bills.items.length}
+            <p class="mt-2 text-sm text-stone-700">+{bills.overdueCount + bills.upcomingCount - bills.items.length} more on the expenses page.</p>
+          {/if}
+        {/if}
+      </section>
+    {/if}
+
+    {#if data.role === 'parent'}
+      <section aria-label="Tonight's meal" class="rounded-2xl bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-xl font-bold">Tonight's meal</h2>
+          <a href={resolve(`/meals?date=${data.today}`)} class="text-sm font-semibold text-teal-700 underline">Open today in the planner</a>
+        </div>
+        {#each data.meals as meal (meal.id)}
+          {@const attribution = recipeAttribution(meal.source, meal.recipeUrl)}
+          <article class="mt-3"><h3 class="font-bold">{meal.title}</h3>{#if meal.time}<p class="text-sm">{meal.time}</p>{/if}{#if meal.servings}<p class="text-sm">Serves {meal.servings}</p>{/if}<RecipeCredit source={meal.source} recipeUrl={meal.recipeUrl} /><RecipeDetails details={meal.recipeDetails} />{#if meal.ingredients}{#if attribution?.verifiedSource}<p class="mt-2 text-sm font-semibold">Family-entered ingredients</p>{/if}<p class="mt-1 whitespace-pre-line text-sm">{meal.ingredients}</p>{/if}</article>
+        {:else}<p class="mt-3 text-stone-700">No meals planned for today.</p>{/each}
+        <div class="mt-3 flex flex-wrap gap-x-4 text-sm">
+          <a href={resolve(`/meals/shop?week=${data.today}`)} class="inline-block py-1 font-semibold text-teal-700 underline">Shop this week</a>
+          <a href={resolve('/meals/again')} class="inline-block py-1 font-semibold text-teal-700 underline">Plan a favorite again</a>
+        </div>
+      </section>
+
+      <section aria-label="Next seven dinners" class="rounded-2xl bg-white p-5 shadow-sm">
+        <div class="flex flex-wrap items-baseline justify-between gap-2">
+          <h2 class="text-xl font-bold">Next seven dinners</h2>
+          <a href={resolve('/meals')} class="text-sm font-semibold text-teal-700 underline">Open the weekly planner</a>
+        </div>
+        <p class="mt-1 text-sm text-stone-700">Today through {data.dinnerEnd}. {data.missingDinnerDays.length ? `${data.missingDinnerDays.length} ${data.missingDinnerDays.length === 1 ? 'night still needs' : 'nights still need'} a plan.` : 'Every night has a plan.'}</p>
+        <ul class="mt-3 divide-y divide-stone-200 text-sm">
+          {#each data.dinnerDays as day (day.date)}
+            <li class="flex flex-wrap items-baseline justify-between gap-2 py-2">
+              <div>
+                <h3 class="font-semibold">{day.label} · {day.date}{#if day.isToday} · Today{/if}</h3>
+                {#if day.meals.length}
+                  <p class="text-stone-700">{day.meals.map(meal => meal.time ? `${meal.title} (${meal.time})` : meal.title).join(', ')}</p>
+                {:else}
+                  <p class="text-stone-500">No dinner planned.</p>
+                {/if}
+              </div>
+              {#if day.meals.length}
+                <a href={resolve(`/meals?date=${day.date}`)} aria-label={`Open meals for ${day.date}`} class="font-semibold text-teal-700 underline">Open day</a>
+              {:else}
+                <a href={resolve(`/meals?date=${day.date}&plan=1#add-meal`)} aria-label={`Plan dinner for ${day.date}`} class="font-semibold text-teal-700 underline">Plan dinner</a>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+    {/if}
+  </div>
   {#if data.balances.length}
     <section class="mt-6 rounded-2xl bg-amber-50 p-5"><h2 class="text-xl font-bold">Earnings</h2>
       {#if data.payday}<p class="mt-2">Next payday: {data.payday.next}</p>{/if}
