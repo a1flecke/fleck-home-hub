@@ -110,7 +110,7 @@ test('list details entered before hydration survive and are submitted', async ({
     expect(await form.evaluate(element => Object.fromEntries(new FormData(element as HTMLFormElement)))).toMatchObject({ name: title, description: 'Packing notes before hydration', targetDate: '2099-12-25', shared: 'yes' });
     await form.getByRole('button', { name: 'Create list' }).click();
     await expect(delayed.getByText(/Shared with family/)).toBeVisible();
-    await expect(delayed.locator('header').getByText('Packing notes before hydration', { exact: true })).toBeVisible();
+    await expect(delayed.locator('main header').getByText('Packing notes before hydration', { exact: true })).toBeVisible();
   } finally { release(); await context.close(); }
 });
 
