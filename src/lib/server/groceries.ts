@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import { MAX_BULK_INPUT_CHARS, MAX_BULK_LINES, bulkActions, type BulkDecision } from '../grocery/bulk';
 import { ingredientLines, matchesActiveGrocery, MAX_BOUGHT_CLEAR_ROWS, probableGroceryMatch, sameGroceryName } from '../grocery/domain';
+import { normalizeGroceryCategory } from '../grocery/grouping';
 import {
   familyIngredientKey,
   ingredientActions,
@@ -18,8 +19,8 @@ import { buildWeekIngredientReview, type WeekIngredientRef, type WeekIngredientR
 import { parseRecipeDetailsJson, recipeDetailsForMeal } from '../meals/recipe-details';
 import { listMealWeek } from './meals';
 
-type ItemInput = { name: string; quantity: string; unit: string };
-type Item = ItemInput & { id: string; completed: boolean; version: number };
+type ItemInput = { name: string; quantity: string; unit: string; category?: string };
+type Item = { name: string; quantity: string; unit: string; category: string; id: string; completed: boolean; version: number };
 type MealIngredientRef = { key: string; line: string; source: IngredientSource; group: string | null };
 export type BoughtSelection = { id: string; version: number };
 
@@ -55,19 +56,21 @@ function authorize(db: Database.Database, actor: string, household: string, pare
 }
 
 function validate(input: ItemInput) {
-  const value = { name: input.name.trim(), quantity: input.quantity.trim(), unit: input.unit.trim() };
+  const category = normalizeGroceryCategory(input.category ?? '');
+  if (category === null) throw new IngredientValidationError('Invalid grocery category');
+  const value = { name: input.name.trim(), quantity: input.quantity.trim(), unit: input.unit.trim(), category };
   if (!value.name || value.name.length > 200 || value.quantity.length > 60 || value.unit.length > 60) throw new IngredientValidationError('Invalid grocery item');
   return value;
 }
 
-function insertGrocery(db: Database.Database, actor: string, household: string, value: ItemInput): string {
+function insertGrocery(db: Database.Database, actor: string, household: string, value: { name: string; quantity: string; unit: string; category?: string }): string {
   const id = randomUUID(), now = new Date().toISOString();
-  db.prepare('INSERT INTO grocery_item (id, household_id, name, quantity, unit, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, household, value.name, value.quantity, value.unit, actor, actor, now, now);
+  db.prepare('INSERT INTO grocery_item (id, household_id, name, quantity, unit, category, created_by, updated_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, household, value.name, value.quantity, value.unit, value.category ?? '', actor, actor, now, now);
   return id;
 }
 
 function groceryItems(db: Database.Database, household: string): Item[] {
-  const rows = db.prepare('SELECT id, name, quantity, unit, completed, version FROM grocery_item WHERE household_id = ? ORDER BY completed, created_at, id').all(household) as (Omit<Item, 'completed'> & { completed: number })[];
+  const rows = db.prepare('SELECT id, name, quantity, unit, category, completed, version FROM grocery_item WHERE household_id = ? ORDER BY completed, created_at, id').all(household) as (Omit<Item, 'completed'> & { completed: number })[];
   return rows.map(row => ({ ...row, completed: !!row.completed }));
 }
 
@@ -89,7 +92,7 @@ export function changeGrocery(db: Database.Database, actor: string, household: s
   db.transaction(() => {
     authorize(db, actor, household);
     const value = validate(input);
-    const changed = db.prepare('UPDATE grocery_item SET name = ?, quantity = ?, unit = ?, completed = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND household_id = ? AND version = ?').run(value.name, value.quantity, value.unit, Number(input.completed), actor, new Date().toISOString(), id, household, version).changes;
+    const changed = db.prepare('UPDATE grocery_item SET name = ?, quantity = ?, unit = ?, category = ?, completed = ?, version = version + 1, updated_by = ?, updated_at = ? WHERE id = ? AND household_id = ? AND version = ?').run(value.name, value.quantity, value.unit, value.category, Number(input.completed), actor, new Date().toISOString(), id, household, version).changes;
     if (!changed) throw new Error('Item changed or is no longer available');
   }).immediate();
 }

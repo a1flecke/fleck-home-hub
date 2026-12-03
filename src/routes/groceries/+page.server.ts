@@ -53,7 +53,7 @@ export const actions = {
     const { db, actor, householdId, origin } = await principal(request);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
-    const item = { name: String(form.get('name') ?? ''), quantity: String(form.get('quantity') ?? ''), unit: String(form.get('unit') ?? '') };
+    const item = { name: String(form.get('name') ?? ''), quantity: String(form.get('quantity') ?? ''), unit: String(form.get('unit') ?? ''), category: String(form.get('category') ?? '') };
     try { addGrocery(db, actor, householdId, item, form.get('allowDuplicate') === 'yes'); }
     catch (err) { return fail(400, { message: err instanceof Error && err.message === 'Item already on list' ? 'A matching item is already on the list. Confirm if you want another.' : 'Check the item name and details.', item, duplicate: err instanceof Error && err.message === 'Item already on list' }); }
     redirect(303, '/groceries');
@@ -62,7 +62,7 @@ export const actions = {
     const { db, actor, householdId, origin } = await principal(request);
     if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
-    const item = { name: String(form.get('name') ?? ''), quantity: String(form.get('quantity') ?? ''), unit: String(form.get('unit') ?? ''), completed: form.get('completed') === 'yes' };
+    const item = { name: String(form.get('name') ?? ''), quantity: String(form.get('quantity') ?? ''), unit: String(form.get('unit') ?? ''), category: String(form.get('category') ?? ''), completed: form.get('completed') === 'yes' };
     const id = String(form.get('id') ?? ''), version = Number(form.get('version'));
     try { changeGrocery(db, actor, householdId, id, version, item); }
     catch { return fail(400, { message: 'This item could not be saved. It may have changed; reload and try again.', edit: { id, version, ...item } }); }
