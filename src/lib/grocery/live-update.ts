@@ -65,7 +65,7 @@ export function initialGroceryState(
   }
   const missing = !serverItems.some(item => item.id === formEdit.id);
   const items = missing
-    ? [...serverItems, { id: formEdit.id, name: formEdit.name, quantity: formEdit.quantity, unit: formEdit.unit, category: formEdit.category ?? '', completed: formEdit.completed, version: formEdit.version }]
+    ? [...serverItems, { id: formEdit.id, name: formEdit.name, quantity: formEdit.quantity, unit: formEdit.unit, ...(formEdit.category !== undefined ? { category: formEdit.category } : {}), completed: formEdit.completed, version: formEdit.version }]
     : serverItems;
   return {
     items,

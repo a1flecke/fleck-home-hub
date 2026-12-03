@@ -46,7 +46,7 @@ it('returns only the caller household in no-store JSON', async () => {
     const body = await response.json() as { items: Record<string, unknown>[] };
     expect(body.items).toHaveLength(1);
     expect(body.items[0]).toMatchObject({ name: 'Synthetic home oats', quantity: '2', unit: 'bags', completed: false });
-    expect(Object.keys(body.items[0]).sort()).toEqual(['completed', 'id', 'name', 'quantity', 'unit', 'version']);
+    expect(Object.keys(body.items[0]).sort()).toEqual(['category', 'completed', 'id', 'name', 'quantity', 'unit', 'version']);
     expect(JSON.stringify(body)).not.toContain('Synthetic other secret');
   } finally { db.close(); }
 });

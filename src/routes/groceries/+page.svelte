@@ -134,11 +134,20 @@
 
   $effect(() => {
     const edit = form?.edit;
-    if (!edit || authorizationLost || !openEditIds().includes(edit.id)) return;
-    pinGroup(edit.id, edit.completed ? 'bought' : 'toBuy');
-    if (items.some(item => item.id === edit.id)) return;
-    if (!removedWhileEditing.includes(edit.id)) removedWhileEditing = [...removedWhileEditing, edit.id];
-    items = [...items, { id: edit.id, name: edit.name, quantity: edit.quantity, unit: edit.unit, category: edit.category ?? '', completed: edit.completed, version: edit.version }];
+    if (!edit || authorizationLost) return;
+    const missingFromServer = !data.items.some(item => item.id === edit.id);
+    if (!missingFromServer) return;
+    untrack(() => {
+      if (!openEditIds().includes(edit.id)) return;
+      pinGroup(edit.id, edit.completed ? 'bought' : 'toBuy');
+      if (!removedWhileEditing.includes(edit.id)) removedWhileEditing = [...removedWhileEditing, edit.id];
+      const draftItem: Item = { id: edit.id, name: edit.name, quantity: edit.quantity, unit: edit.unit, category: edit.category ?? '', completed: edit.completed, version: edit.version };
+      if (items.some(item => item.id === edit.id)) {
+        items = items.map(item => item.id === edit.id ? draftItem : item);
+      } else {
+        items = [...items, draftItem];
+      }
+    });
   });
 
   let lastForm = untrack(() => form);
