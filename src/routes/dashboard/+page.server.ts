@@ -10,7 +10,7 @@ import { nextPayday } from '../../lib/earnings/payday';
 import { randomUUID } from 'node:crypto';
 import { listMealWeek } from '../../lib/server/meals';
 import { mealDayLabel } from '../../lib/meals/week';
-import { dashboardChoreSections, childEarningSummaries, pendingRewardTotal } from '../../lib/server/my-day';
+import { dashboardChoreSections, dashboardExpenseSummary, childEarningSummaries, pendingRewardTotal } from '../../lib/server/my-day';
 import { requestAccess } from '../../lib/server/request-access';
 import { onboardingStep } from '../../lib/server/onboarding';
 import { loadChecklistReadiness } from '../../lib/server/checklists';
@@ -50,11 +50,12 @@ export const load: PageServerLoad = async ({ request, url }) => {
   const schedule = db.prepare('SELECT anchor_date AS anchor, cadence_days AS cadence FROM payday_schedule WHERE household_id = ?').get(householdId) as { anchor: string; cadence: number } | undefined;
   const payday = schedule ? { ...schedule, next: nextPayday(today, schedule.anchor, schedule.cadence) } : null;
   const onboarding = role === 'parent' ? onboardingStep(db, householdId) : undefined;
+  const expenseSummary = role === 'parent' ? dashboardExpenseSummary(db, userId, householdId, today) : null;
   return {
     onboardingPending: Boolean(onboarding && onboarding !== 'complete'),
     showWelcome: onboarding === 'complete' && url.searchParams.get('welcome') === '1',
     notice: url.searchParams.get('notice'),
-    name, householdId, role, counts, sections, children, balances, pendingRewards: pendingRewardTotal(db, audience), today, timezone, payday, meals, dinnerDays, missingDinnerDays, dinnerEnd, upcomingEvents, preparations, activeSeries: role === 'parent' ? activeSeriesCount(db, householdId) : 0
+    name, householdId, role, counts, sections, children, balances, pendingRewards: pendingRewardTotal(db, audience), today, timezone, payday, meals, dinnerDays, missingDinnerDays, dinnerEnd, upcomingEvents, preparations, expenseSummary, activeSeries: role === 'parent' ? activeSeriesCount(db, householdId) : 0
   };
 };
 
