@@ -11,16 +11,13 @@
   import KidDay from './KidDay.svelte';
   import type { PageData } from './$types';
   type PayoutError = { child: string; amount: string; date: string; note: string; requestId: string };
-  type FormResult = { ok?: boolean; message: string; createError?: { title: string; description: string; assignee: string; dueDate: string; reward: string }; correctionError?: { id: string; reason: string }; payoutError?: PayoutError; reworkError?: { id: string; reason: string }; paydayError?: { anchor: string; cadence: string }; timezoneError?: string };
+  type FormResult = { ok?: boolean; message: string; createError?: { title: string; description: string; assignee: string; dueDate: string; reward: string }; correctionError?: { id: string; reason: string }; payoutError?: PayoutError; reworkError?: { id: string; reason: string } };
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
   let createError = $derived(form?.createError);
   let createTitle = $derived(createError?.title ?? '');
   let createDescription = $derived(createError?.description ?? '');
   let createDueDate = $derived(createError?.dueDate ?? '');
   let createReward = $derived(createError?.reward ?? '');
-  let paydayAnchor = $derived(form?.paydayError?.anchor ?? data.payday?.anchor ?? data.today);
-  let paydayCadence = $derived(form?.paydayError ? form.paydayError.cadence : String(data.payday?.cadence ?? 7));
-  let householdTimezone = $derived(form?.timezoneError ?? data.timezone);
   const upcomingPreviewLimit = 5;
   let upcoming = $derived(sortOccurrences(data.upcomingEvents));
   let visibleUpcoming = $derived(upcoming.slice(0, upcomingPreviewLimit));
@@ -48,19 +45,12 @@
   <KidDay {data} {form} />
 {:else}
 <main class="mx-auto max-w-4xl px-5 py-8">
-  <nav aria-label="Household areas" class="flex flex-wrap gap-x-4 gap-y-2">
-    <a href={resolve('/display')} class="text-teal-700">Family display</a>
-    <a href={resolve('/calendar')} class="text-teal-700">Family calendar</a>
-    <a href={resolve('/lists')} class="text-teal-700">Family lists</a>
-    <a href={resolve('/meals')} class="text-teal-700">Meals</a>
-    <a href={resolve('/groceries')} class="text-teal-700">Groceries</a>
+  <nav aria-label="Chore shortcuts" class="flex flex-wrap gap-x-4 gap-y-2 text-sm">
     {#if data.role === 'parent'}
-      <a href={resolve('/expenses')} class="text-teal-700">Expenses</a>
-      <a href={resolve('/verify')} class="text-teal-700">Review chores{pendingTotal ? ` (${pendingTotal})` : ''}</a>
-      <a href={resolve('/chores/week')} class="text-teal-700">Chore week</a>
-      <a href={resolve('/chores/series')} class="text-teal-700">Recurring chores{data.activeSeries ? ` (${data.activeSeries})` : ''}</a>
+      <a href={resolve('/verify')} class="text-teal-700 underline">Review chores{pendingTotal ? ` (${pendingTotal})` : ''}</a>
+      <a href={resolve('/chores/series')} class="text-teal-700 underline">Recurring chores{data.activeSeries ? ` (${data.activeSeries})` : ''}</a>
     {/if}
-    <a href={resolve('/chores/history?scope=verified')} class="text-teal-700">{data.role === 'parent' ? 'Chore history' : 'My chore history'}</a>
+    <a href={resolve('/chores/history?scope=verified')} class="text-teal-700 underline">{data.role === 'parent' ? 'Chore history' : 'My chore history'}</a>
   </nav>
   <h1 class="mt-6 text-3xl font-bold">{data.role === 'parent' ? `Hello, ${data.name}` : `${data.name}'s My Day`}</h1>
   <p class="mt-2">{data.role === 'parent' ? 'Parent dashboard' : 'Your day'}</p>
@@ -165,7 +155,6 @@
     </section>
   {/if}
   {#if data.role === 'parent'}
-    <Disclosure class="mt-6 rounded-2xl bg-white p-5 shadow-sm" expanded={!!form?.paydayError}><summary class="cursor-pointer font-bold">Payday schedule</summary><p class="mt-2 text-sm">A reminder only; no money is transferred automatically.</p><form method="POST" action="?/payday" class="mt-3 grid gap-3"><label>First payday<input name="anchor" type="date" bind:value={paydayAnchor} required class="mt-1 block w-full rounded-lg border p-3" /></label><label>Frequency<select name="cadence" class="mt-1 block w-full rounded-lg border p-3"><option value="7" selected={paydayCadence !== '14'}>Weekly</option><option value="14" selected={paydayCadence === '14'}>Every two weeks</option></select></label><button class="rounded-xl border border-teal-700 px-4 py-3">Save payday</button></form></Disclosure>
     <Disclosure class="mt-6 rounded-2xl bg-white p-5 shadow-sm" expanded={!!createError}><summary class="cursor-pointer text-xl font-bold">Add a chore</summary>
       {#if data.children.length}
         <form method="POST" action="?/create" class="mt-4 grid gap-3">
@@ -178,7 +167,6 @@
         </form>
       {:else}<p class="mt-3">Add a child account before assigning a chore.</p>{/if}
     </Disclosure>
-    <Disclosure class="mt-6 rounded-2xl bg-white p-5 shadow-sm" expanded={form?.timezoneError !== undefined}><summary class="cursor-pointer font-bold">Household time zone</summary><form method="POST" action="?/timezone" class="mt-3 flex flex-wrap items-end gap-3"><label>Time zone (for example, America/Chicago)<input name="timezone" defaultValue={householdTimezone} required class="mt-1 block rounded-lg border p-3" /></label><button class="rounded-xl border border-teal-700 px-4 py-3">Save time zone</button></form></Disclosure>
   {/if}
   <section class="mt-6" aria-labelledby="chores-heading"><h2 id="chores-heading" class="text-xl font-bold">{data.role === 'parent' ? 'Family chores' : 'My chores'}</h2>
     {#if !hasChores}<p class="mt-3 rounded-2xl bg-white p-5">No chores yet. Enjoy your day!</p>{/if}

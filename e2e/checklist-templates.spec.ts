@@ -99,7 +99,7 @@ for (const javaScriptEnabled of [true, false]) {
       await copy.getByRole('button', { name: 'Create list', exact: true }).click();
       await expect(page.getByRole('heading', { name: trip, exact: true })).toBeVisible();
       await expect(page.getByText('0 of 5 items ready', { exact: true })).toBeVisible();
-      await expect(page.locator('header')).toContainText('Parents only · 2099-11-22');
+      await expect(page.locator('main header')).toContainText('Parents only · 2099-11-22');
       const copyUrl = page.url();
       await page.getByRole('article', { name: 'Coats', exact: true }).getByRole('button', { name: 'Mark ready', exact: true }).click();
       await expect(page.getByText('1 of 5 items ready', { exact: true })).toBeVisible();
@@ -309,7 +309,7 @@ test('template edits and fresh-list fields entered before hydration survive subm
     const copyForm = copy.getByRole('form', { name: 'Create a fresh list', exact: true });
     expect(await fields(copyForm)).toMatchObject({ name: `${title} copied`, description: 'Phone draft', targetDate: '2099-11-30', shared: 'yes' });
     await copyForm.getByRole('button', { name: 'Create list', exact: true }).click();
-    const header = copy.locator('header');
+    const header = copy.locator('main header');
     await expect(header).toContainText(`${title} copied`);
     await expect(header).toContainText('Phone draft');
     await expect(header).toContainText('Shared with family · 2099-11-30');

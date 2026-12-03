@@ -5,7 +5,7 @@
 </script>
 <svelte:head><title>Household access · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-3xl px-5 py-8">
-  <a href={resolve('/dashboard')} class="text-teal-700">Back to home</a>
+  <a href={resolve('/settings')} class="text-teal-700 underline">← Settings</a>
   <h1 class="mt-5 text-3xl font-bold">Household access</h1>
   <a class="mt-3 inline-block font-semibold text-teal-800 underline" href={resolve(`/settings/children?household=${encodeURIComponent(data.householdId)}`)}>Manage child profiles and sign-in</a>
   <p class="mt-2">See who can use your household and invite someone you trust.</p>

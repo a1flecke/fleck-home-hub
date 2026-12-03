@@ -4,8 +4,8 @@ import { changeChore, createChore } from '../../lib/server/chores';
 import type { ChoreAction } from '../../lib/chores/domain';
 import { reviewReason } from '../../lib/chores/review';
 import { localDate } from '../../lib/chores/recurrence';
-import { generateOccurrences, activeSeriesCount, setHouseholdTimezone } from '../../lib/server/recurring';
-import { recordPayout, reversePayout, setPayday } from '../../lib/server/payouts';
+import { generateOccurrences, activeSeriesCount } from '../../lib/server/recurring';
+import { recordPayout, reversePayout } from '../../lib/server/payouts';
 import { nextPayday } from '../../lib/earnings/payday';
 import { randomUUID } from 'node:crypto';
 import { listMealWeek } from '../../lib/server/meals';
@@ -84,31 +84,6 @@ export const actions: Actions = {
       return fail(400, { message: 'Unable to correct payment. Enter a reason and try again.', correctionError });
     }
     return { ok: true, message: 'Payment correction recorded.' };
-  },
-  payday: async ({ request }) => {
-    const { db, userId, householdId, origin } = await member(request);
-    if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
-    const form = await request.formData();
-    const anchor = String(form.get('anchor') ?? '');
-    const cadence = String(form.get('cadence') ?? '');
-    try { setPayday(db, userId, householdId, anchor, Number(cadence)); }
-    catch (err) {
-      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', paydayError: { anchor, cadence } });
-      return fail(400, { message: 'Unable to save payday schedule.', paydayError: { anchor, cadence } });
-    }
-    return { ok: true, message: 'Payday schedule saved.' };
-  },
-  timezone: async ({ request }) => {
-    const { db, userId, householdId, origin } = await member(request);
-    if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
-    const form = await request.formData();
-    const timezone = String(form.get('timezone') ?? '').trim();
-    try { setHouseholdTimezone(db, userId, householdId, timezone); }
-    catch (err) {
-      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', timezoneError: timezone });
-      return fail(400, { message: 'Enter a valid household time zone.', timezoneError: timezone });
-    }
-    return { ok: true, message: 'Household time zone saved.' };
   },
   create: async ({ request }) => {
     const { db, userId, householdId, origin } = await member(request);
