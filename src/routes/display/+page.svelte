@@ -15,9 +15,9 @@
   let generation = 0;
   onMount(() => {
     ready = true;
+    if (current.mode === 'unpaired') return;
     now = new Date();
     const clockTimer = setInterval(() => { now = new Date(); }, 15_000);
-    if (current.mode === 'unpaired') return () => { clearInterval(clockTimer); };
     let inFlight = false;
     let controller: AbortController | undefined;
     let disposed = false;

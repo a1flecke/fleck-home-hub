@@ -92,7 +92,7 @@ test('a parent reviews and resolves individual missed dates using native forms',
   await page.getByLabel('Password').fill(household.members['Sample Kid'].password);
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(page.getByRole('heading', { name: /hello|my day/i })).toBeVisible();
-  const occurrence = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).filter({ hasText: `Due ${dateOffset(-2)}` });
+  const occurrence = page.getByRole('article').filter({ has: page.getByRole('heading', { name: title, exact: true }) }).filter({ has: page.locator(`time[datetime="${dateOffset(-2)}"]`) });
   await expect(occurrence).toBeVisible();
   await occurrence.getByRole('button', { name: 'Mark complete' }).click();
   await expect(occurrence.getByText('Waiting for parent verification')).toBeVisible();
