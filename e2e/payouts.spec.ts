@@ -109,13 +109,6 @@ test('dashboard preserves form edits made before hydration', async ({ page, brow
     await delayed.route(pageModule('dashboard'), async route => { blocked(); await gate; await route.continue(); });
     await delayed.goto('/dashboard', { waitUntil: 'commit' });
     await requested;
-    await delayed.getByText('Payday schedule', { exact: true }).click();
-    const payday = delayed.locator('form[action="?/payday"]');
-    await payday.getByLabel('First payday').fill('2099-01-01');
-    await payday.getByLabel('Frequency').selectOption('14');
-    await delayed.getByText('Household time zone', { exact: true }).click();
-    const timezone = delayed.locator('form[action="?/timezone"]');
-    await timezone.getByLabel('Time zone (for example, America/Chicago)').fill('Asia/Tokyo');
     await delayed.getByText('Add a chore', { exact: true }).click();
     const chore = delayed.locator('form[action="?/create"]');
     await chore.getByLabel('Chore title', { exact: true }).fill('Synthetic pre-hydration chore');
@@ -125,13 +118,9 @@ test('dashboard preserves form edits made before hydration', async ({ page, brow
     await chore.getByLabel('Reward in dollars', { exact: true }).fill('2.50');
     release();
     await hydrated(delayed);
-    await expect(payday.getByLabel('First payday')).toHaveValue('2099-01-01');
-    await expect(payday.getByLabel('Frequency')).toHaveValue('14');
-    await expect(timezone.getByLabel('Time zone (for example, America/Chicago)')).toHaveValue('Asia/Tokyo');
     await expect(chore).toBeVisible();
     await expect(chore.getByLabel('Chore title', { exact: true })).toHaveValue('Synthetic pre-hydration chore');
     expect(await chore.evaluate(form => Object.fromEntries(new FormData(form as HTMLFormElement)))).toMatchObject({ title: 'Synthetic pre-hydration chore', assignee: child, dueDate: '2099-03-01', reward: '2.50' });
-    expect(await payday.evaluate(form => Object.fromEntries(new FormData(form as HTMLFormElement)))).toMatchObject({ anchor: '2099-01-01', cadence: '14' });
   } finally { release(); await context.close(); }
 });
 
@@ -144,12 +133,17 @@ test('a verified chore can be partially paid and the child sees the remaining am
   const anonymous = await page.request.post('/dashboard?/payout', { form: { child: 'forged', amount: '1.00', date: '2026-11-01', requestId: 'anonymous' }, headers: { origin: 'http://127.0.0.1:4173' }, maxRedirects: 0 });
   expect(await anonymous.json()).toMatchObject({ type: 'redirect', status: 303, location: '/sign-in' });
   await signIn(page, parent);
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'Settings', exact: true }).click();
+  await settle(page);
   await page.getByText('Payday schedule', { exact: true }).click();
   const paydayForm = page.locator('form[action="?/payday"]');
   const payday = '2099-01-01';
   await paydayForm.getByLabel('First payday').fill(payday);
   await paydayForm.getByRole('combobox', { name: 'Frequency' }).selectOption('14');
   await paydayForm.getByRole('button', { name: 'Save payday' }).click();
+  await expect(page.getByRole('status')).toContainText('Payday schedule saved.');
+  await page.getByRole('navigation', { name: 'Primary navigation' }).getByRole('link', { name: 'My Day', exact: true }).click();
+  await settle(page);
   await expect(page.getByText(`Next payday: ${payday}`)).toBeVisible();
   await page.getByText('Add a chore', { exact: true }).click();
   const choreForm = page.locator('form[action="?/create"]');
@@ -246,7 +240,7 @@ test('a verified chore can be partially paid and the child sees the remaining am
   expect(crossOrigin.status()).toBe(403);
   const childCorrection = await page.request.post('/dashboard?/reversePayout', { form: { id: payoutId, reason: 'Forged correction' }, headers: { origin: 'http://127.0.0.1:4173' } });
   expect(childCorrection.status()).not.toBe(200);
-  const childPayday = await page.request.post('/dashboard?/payday', { form: { anchor: payday, cadence: '7' }, headers: { origin: 'http://127.0.0.1:4173' } });
+  const childPayday = await page.request.post('/settings?/payday', { form: { anchor: payday, cadence: '7' }, headers: { origin: 'http://127.0.0.1:4173' } });
   expect(childPayday.status()).not.toBe(200);
   await signOut(page);
   await signIn(page, parent);

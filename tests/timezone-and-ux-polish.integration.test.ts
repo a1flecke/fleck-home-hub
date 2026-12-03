@@ -18,7 +18,7 @@ import { actions as againActions } from '../src/routes/meals/again/+page.server'
 import { load as loadMeals } from '../src/routes/meals/+page.server';
 import { actions as expenseActions } from '../src/routes/expenses/+page.server';
 import { actions as calendarActions } from '../src/routes/calendar/+page.server';
-import { actions as dashboardActions } from '../src/routes/dashboard/+page.server';
+import { actions as settingsActions } from '../src/routes/settings/+page.server';
 
 vi.mock('../src/lib/server/runtime', () => ({ getIdentityServices: vi.fn() }));
 afterEach(() => {
@@ -187,12 +187,12 @@ describe('copy and UX papercuts (#53)', () => {
         url: new URL(`${origin}/calendar`)
       })).rejects.toMatchObject({ status: 303, location: '/calendar?notice=inbox-saved' });
 
-      // 3) Dashboard payday/timezone validation failures preserve entered values for disclosure recovery
-      const payday = dashboardActions.payday as (e: { request: Request }) => Promise<{ status: number; data: { paydayError?: { anchor: string; cadence: string } } }>;
-      expect(await payday({ request: formRequest('/dashboard?/payday', { anchor: 'bad-date', cadence: '14' }) }))
+      // 3) Settings payday/timezone validation failures preserve entered values for disclosure recovery
+      const payday = settingsActions.payday as (e: { request: Request }) => Promise<{ status: number; data: { paydayError?: { anchor: string; cadence: string } } }>;
+      expect(await payday({ request: formRequest('/settings?/payday', { anchor: 'bad-date', cadence: '14' }) }))
         .toMatchObject({ status: 400, data: { paydayError: { anchor: 'bad-date', cadence: '14' } } });
-      const timezone = dashboardActions.timezone as (e: { request: Request }) => Promise<{ status: number; data: { timezoneError?: string } }>;
-      expect(await timezone({ request: formRequest('/dashboard?/timezone', { timezone: 'Mars/Olympus' }) }))
+      const timezone = settingsActions.timezone as (e: { request: Request }) => Promise<{ status: number; data: { timezoneError?: string } }>;
+      expect(await timezone({ request: formRequest('/settings?/timezone', { timezone: 'Mars/Olympus' }) }))
         .toMatchObject({ status: 400, data: { timezoneError: 'Mars/Olympus' } });
 
       // 4) ChildProfiles signInAttempted flag when password entered with blank username (without leaking password)

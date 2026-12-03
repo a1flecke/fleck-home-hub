@@ -5,7 +5,7 @@
 </script>
 <svelte:head><title>Signed-in devices · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-3xl px-5 py-8">
-  <a href={resolve('/dashboard')} class="text-teal-700">Back to home</a>
+  <a href={resolve('/settings')} class="text-teal-700 underline">← Settings</a>
   <h1 class="mt-5 text-3xl font-bold">Signed-in devices</h1>
   <p class="mt-2">These are the devices signed in to your account. Signing a device out affects your whole account, so it applies to every household you belong to. It does not change who is a member of a household; parents manage that under Household access.</p>
   {#if form?.message}<p role={form.ok ? 'status' : 'alert'} class={form.ok ? 'mt-4 rounded-xl bg-teal-50 p-4' : 'mt-4 rounded-xl bg-rose-50 p-4'}>{form.message}</p>{/if}
