@@ -1,5 +1,8 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
+  import Card from '../../lib/ui/Card.svelte';
+  import Notice from '../../lib/ui/Notice.svelte';
+  import PageHeader from '../../lib/ui/PageHeader.svelte';
   import Disclosure from '../calendar/Disclosure.svelte';
   import type { PageData } from './$types';
 
@@ -20,15 +23,17 @@
 <svelte:head><title>Settings · Fleck Home Hub</title></svelte:head>
 
 <main class="mx-auto max-w-3xl px-5 py-8 text-stone-900">
-  <h1 class="text-3xl font-bold">Settings</h1>
-  <p class="mt-2 text-stone-700">{data.role === 'parent' ? `Manage ${data.householdName}, devices, and household preferences.` : `Manage your signed-in devices and account.`}</p>
+  <PageHeader
+    title="Settings"
+    description={data.role === 'parent' ? `Manage ${data.householdName}, devices, and household preferences.` : 'Manage your signed-in devices and account.'}
+  />
 
   {#if form?.message}
-    <p role={form.ok ? 'status' : 'alert'} class={form.ok ? 'mt-5 rounded-xl bg-teal-50 p-4 text-teal-900' : 'mt-5 rounded-xl bg-rose-50 p-4 text-rose-950'}>{form.message}</p>
+    <Notice tone={form.ok ? 'status' : 'alert'} class="mt-5">{form.message}</Notice>
   {/if}
 
   {#if data.role === 'parent'}
-    <section aria-labelledby="people-heading" class="mt-6 rounded-2xl bg-white p-5 shadow-sm">
+    <Card ariaLabelledby="people-heading" class="mt-6">
       <h2 id="people-heading" class="text-xl font-bold">People &amp; access</h2>
       <ul class="mt-3 divide-y divide-stone-200">
         <li class="py-3">
@@ -40,9 +45,9 @@
           <p class="mt-1 text-sm text-stone-700">Add or rename children and manage child sign-in credentials without email addresses.</p>
         </li>
       </ul>
-    </section>
+    </Card>
 
-    <section aria-labelledby="displays-heading" class="mt-6 rounded-2xl bg-white p-5 shadow-sm">
+    <Card ariaLabelledby="displays-heading" class="mt-6">
       <h2 id="displays-heading" class="text-xl font-bold">Family display</h2>
       <ul class="mt-3 divide-y divide-stone-200">
         <li class="py-3">
@@ -54,7 +59,7 @@
           <p class="mt-1 text-sm text-stone-700">Pick which events and chores appear on paired displays.</p>
         </li>
       </ul>
-    </section>
+    </Card>
 
     <section aria-labelledby="preferences-heading" class="mt-6">
       <h2 id="preferences-heading" class="text-xl font-bold">Household preferences</h2>
