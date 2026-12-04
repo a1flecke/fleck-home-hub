@@ -256,7 +256,7 @@ test('a recurring occurrence is submitted and verified independently', async ({ 
   const seriesId = await series.locator('form[action^="?/seriesControl"] input[name="id"]').first().inputValue();
   const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Chicago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
   await page.goto('/dashboard');
-  const occurrence = page.getByRole('article').filter({ hasText: title }).filter({ hasText: `Due ${today}` });
+  const occurrence = page.getByRole('article').filter({ hasText: title }).filter({ has: page.locator(`time[datetime="${today}"]`) });
   await expect(occurrence).toHaveCount(1);
   const scheduledDates = await page.getByRole('article').filter({ hasText: title }).filter({ hasText: 'To do' }).locator('p').filter({ hasText: 'Due ' }).allTextContents();
   expect(scheduledDates.map(text => text.match(/\d{4}-\d{2}-\d{2}/)?.[0])).toEqual([...scheduledDates.map(text => text.match(/\d{4}-\d{2}-\d{2}/)?.[0])].sort());

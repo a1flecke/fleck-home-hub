@@ -1,6 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { onMount } from 'svelte';
+  import { formatDisplayClock, formatFullDate, formatShortDate } from '../../lib/dates/format';
   import { recipeAttribution } from '../../lib/meals/recipe-link';
   import RecipeCredit from '../../lib/meals/RecipeCredit.svelte';
   import RecipeDetails from '../../lib/meals/RecipeDetails.svelte';
@@ -9,11 +10,14 @@
   let ready = $state(false);
   let updating = $state(true);
   let refreshError = $state(false);
+  let now = $state(new Date());
   let requestedHousehold = $derived(data.mode === 'member' ? data.requestedHousehold : null);
   let generation = 0;
   onMount(() => {
     ready = true;
     if (current.mode === 'unpaired') return;
+    now = new Date();
+    const clockTimer = setInterval(() => { now = new Date(); }, 15_000);
     let inFlight = false;
     let controller: AbortController | undefined;
     let disposed = false;
@@ -40,7 +44,7 @@
         }).catch(() => { if (active()) refreshError = true; }).finally(() => { clearTimeout(timeout); inFlight = false; });
       }
     }, 60_000);
-    return () => { disposed = true; clearInterval(timer); controller?.abort(); };
+    return () => { disposed = true; clearInterval(clockTimer); clearInterval(timer); controller?.abort(); };
   });
 </script>
 <svelte:head><title>Family display · Fleck Home Hub</title></svelte:head>
@@ -54,8 +58,13 @@
 {@const view = current}
 <main data-display-ready={ready ? 'true' : undefined} class="mx-auto max-w-7xl px-5 py-8">
   {#if view.mode === 'member'}<a href={resolve('/dashboard')} class="text-teal-700">Back to My Day</a>{/if}
-  <h1 class="mt-5 text-4xl font-bold">Family display</h1>
-  <p class="mt-2 text-lg">{view.today} · {view.timezone}</p>
+  <header class="mt-4 flex flex-wrap items-end justify-between gap-4">
+    <div>
+      <h1 class="text-4xl font-bold">Family display</h1>
+      <p class="mt-1 text-xl text-stone-700"><time datetime={view.today}>{formatFullDate(view.today)}</time></p>
+    </div>
+    <p data-display-clock class="text-4xl font-bold tabular-nums tracking-tight text-teal-900 sm:text-5xl">{formatDisplayClock(now, view.timezone)}</p>
+  </header>
   {#if refreshError}<p role="status" class="mt-3">Unable to update the display. Check the connection and refresh.</p>{/if}
   <div class="mt-6 grid gap-5 md:grid-cols-2 xl:grid-cols-3">
     <section aria-label="Weather" class="rounded-2xl bg-teal-50 p-6 shadow-sm ring-1 ring-teal-100">
@@ -99,13 +108,13 @@
       {#each view.events.filter(event => event.date === view.today) as event (`${event.id}-${event.date}`)}<article class="mt-4"><h3 class="text-lg font-semibold">{event.title}</h3><p>{event.allDay ? 'All day' : `${event.startTime}–${event.endTime}`}</p></article>{:else}<p class="mt-4">No shared events today.</p>{/each}
     </section>
     <section aria-label="Upcoming events" class="rounded-2xl bg-white p-6 shadow-sm"><h2 class="text-2xl font-bold">Coming up</h2>
-      {#each view.events.filter(event => event.date > view.today) as event (`${event.id}-${event.date}`)}<article class="mt-4"><h3 class="text-lg font-semibold">{event.title}</h3><p>{event.date} · {event.allDay ? 'All day' : `${event.startTime}–${event.endTime}`}</p></article>{:else}<p class="mt-4">No shared events coming up.</p>{/each}
+      {#each view.events.filter(event => event.date > view.today) as event (`${event.id}-${event.date}`)}<article class="mt-4"><h3 class="text-lg font-semibold">{event.title}</h3><p><time datetime={event.date}>{formatShortDate(event.date)}</time> · {event.allDay ? 'All day' : `${event.startTime}–${event.endTime}`}</p></article>{:else}<p class="mt-4">No shared events coming up.</p>{/each}
     </section>
     <section aria-label="Shared chores" class="rounded-2xl bg-white p-6 shadow-sm"><h2 class="text-2xl font-bold">Today's chores</h2>
       {#each view.chores as chore (chore.id)}<article class="mt-4"><h3 class="text-lg font-semibold">{chore.title}</h3><p>{chore.status === 'verified' ? 'Approved' : chore.status === 'pending_verification' ? 'Waiting for a parent' : chore.status === 'needs_rework' ? 'Needs rework' : 'To do'}</p></article>{:else}<p class="mt-4">No shared chores today.</p>{/each}
       {#if view.chores.length}<p class="mt-4">{view.chores.filter(chore => chore.status === 'verified').length} of {view.chores.length} approved</p>{/if}
     </section>
-    <section aria-label="Tonight's dinner" class="rounded-2xl bg-white p-6 shadow-sm"><h2 class="text-2xl font-bold">Tonight's dinner</h2>{#each view.meals as meal (meal.id)}{@const attribution = recipeAttribution(meal.source, meal.recipeUrl)}<article class="mt-4"><h3 class="text-lg font-semibold">{meal.title}</h3>{#if meal.time}<p>{meal.time}</p>{/if}{#if meal.servings}<p>Serves {meal.servings}</p>{/if}<RecipeCredit source={meal.source} recipeUrl={meal.recipeUrl} /><RecipeDetails details={meal.recipeDetails} />{#if meal.ingredients}{#if attribution?.verifiedSource}<p class="mt-3 text-sm font-semibold">Family-entered ingredients</p>{/if}<p class="mt-1 whitespace-pre-line">{meal.ingredients}</p>{/if}</article>{:else}<p class="mt-4">No meals shared for today.</p>{/each}</section>
+    <section aria-label="Tonight's dinner" class="rounded-2xl bg-white p-6 shadow-sm"><h2 class="text-2xl font-bold">Tonight's dinner</h2>{#each view.meals as meal (meal.id)}{@const attribution = recipeAttribution(meal.source, meal.recipeUrl)}<article class="mt-4"><h3 class="text-lg font-semibold">{meal.title}</h3>{#if meal.time}<p class="text-stone-700">{meal.time}</p>{/if}{#if meal.servings}<p class="text-sm text-stone-700">Serves {meal.servings}</p>{/if}<RecipeCredit source={meal.source} recipeUrl={meal.recipeUrl} /><RecipeDetails details={meal.recipeDetails} />{#if meal.ingredients}{#if attribution?.verifiedSource}<p class="mt-3 text-xs font-semibold uppercase tracking-wide text-stone-600">Family-entered ingredients</p>{/if}<p class="mt-1 whitespace-pre-line text-sm text-stone-700">{meal.ingredients}</p>{/if}</article>{:else}<p class="mt-4">No meals shared for today.</p>{/each}</section>
   </div>
   <div class="mt-8 flex flex-wrap gap-3"><a href={requestedHousehold ? resolve(`/display?household=${encodeURIComponent(requestedHousehold)}`) : resolve('/display')} data-sveltekit-reload class="inline-block rounded-xl border border-teal-700 px-4 py-3">Refresh display</a><button disabled={!ready} onclick={() => { updating = !updating; if (!updating) generation++; }} class="rounded-xl border border-teal-700 px-4 py-3 disabled:opacity-50">{updating ? 'Pause automatic updates' : 'Resume automatic updates'}</button>{#if view.canManage}<a href={requestedHousehold ? resolve(`/display/settings?household=${encodeURIComponent(requestedHousehold)}`) : resolve('/display/settings')} class="inline-block rounded-xl border border-teal-700 px-4 py-3">Choose what to share</a>{/if}</div>
 </main>

@@ -1,12 +1,13 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { addCalendarDays } from '../../../lib/calendar/dates';
+  import { formatShortDate } from '../../../lib/dates/format';
   import Disclosure from '../../calendar/Disclosure.svelte';
   import ChoreDescriptionField from './ChoreDescriptionField.svelte';
   import type { PageData } from './$types';
 
-  type CreateError = { title: string; description: string; assignee: string; dueDate: string; reward: string };
-  type EditError = { id: string; updatedAt: string; title: string; description: string; assignee: string; dueDate: string; reward: string };
+  type CreateError = { title: string; description: string; assignee: string; dueDate: string; reward: string; shared?: boolean };
+  type EditError = { id: string; updatedAt: string; title: string; description: string; assignee: string; dueDate: string; reward: string; shared?: boolean };
   type CancelError = { id: string; updatedAt: string };
   type FormResult = { message: string; createError?: CreateError; editError?: EditError; cancelError?: CancelError };
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
@@ -117,6 +118,7 @@
           <label>Assigned child<select name="assignee" class="mt-1 w-full rounded-lg border p-3">{#each data.children as child (child.id)}<option value={child.id} selected={child.id === (createError?.assignee ?? data.children[0].id)}>{child.name}</option>{/each}</select></label>
           <label>Due date<input name="dueDate" type="date" required defaultValue={createError?.dueDate ?? data.focusDate} class="mt-1 w-full rounded-lg border p-3" /></label>
           <label>Reward in dollars<input name="reward" type="number" min="0" max="1000000" step="0.01" defaultValue={createError?.reward ?? ''} class="mt-1 w-full rounded-lg border p-3" /></label>
+          <label class="flex items-center gap-3"><input type="checkbox" name="shared" value="yes" defaultChecked={createError?.shared ?? false} class="h-5 w-5" />Share on family display</label>
           <button class="rounded-xl bg-teal-700 px-4 py-3 font-bold text-white">Add chore</button>
         </form>
       {:else}
@@ -160,7 +162,7 @@
                       <article aria-label={`${chore.title} for ${chore.childName}`} class="rounded-xl border border-slate-200 p-4">
                         <h4 class="text-lg font-bold">{chore.title}</h4>
                         {#if chore.description}<p class="mt-1">{chore.description}</p>{/if}
-                        <p class="mt-2 text-sm">{chore.childName} · Due <time datetime={chore.dueDate}>{chore.dueDate}</time> · <strong>{money(chore.rewardCents)}</strong></p>
+                        <p class="mt-2 text-sm">{chore.childName} · Due <time datetime={chore.dueDate}>{formatShortDate(chore.dueDate)}</time> · <strong>{money(chore.rewardCents)}</strong></p>
                         <p class="mt-2 text-sm font-semibold">{chore.isRecurring ? 'Repeating chore' : 'One-time chore'}</p>
                         <p class="mt-2 font-semibold">{statusText(chore)}</p>
                         {#if chore.status === 'needs_rework' && chore.reworkReason}<p class="mt-1">{chore.reworkReason}</p>{/if}
@@ -180,6 +182,8 @@
                               <label>Assigned child<select name="assignee" class="mt-1 w-full rounded-lg border p-3">{#each data.children as child (child.id)}<option value={child.id} selected={child.id === (rejected?.assignee ?? chore.assigneeId)}>{child.name}</option>{/each}</select></label>
                               <label>Due date<input name="dueDate" type="date" required defaultValue={rejected?.dueDate ?? chore.dueDate} class="mt-1 w-full rounded-lg border p-3" /></label>
                               <label>Reward in dollars<input name="reward" type="number" min="0" max="1000000" step="0.01" defaultValue={rejected ? rejected.reward : chore.rewardCents === null ? '' : (chore.rewardCents / 100).toFixed(2)} class="mt-1 w-full rounded-lg border p-3" /></label>
+                              <input type="hidden" name="sharedField" value="1" />
+                              <label class="flex items-center gap-3"><input type="checkbox" name="shared" value="yes" defaultChecked={rejected?.shared ?? chore.shared ?? false} class="h-5 w-5" />Share on family display</label>
                               <button class="rounded-xl bg-teal-700 px-4 py-3 font-bold text-white">Save changes</button>
                             </form>
                           </details>

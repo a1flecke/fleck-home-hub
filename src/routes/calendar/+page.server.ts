@@ -5,6 +5,7 @@ import { getIdentityServices } from '../../lib/server/runtime';
 import { localDate, occurrenceDates } from '../../lib/chores/recurrence';
 import { parseView, viewHeading, viewRange } from '../../lib/calendar/navigation';
 import { addUnscheduled, archiveUnscheduled, cancelEvent, cancelOccurrence, createEvent, findSavedEventElsewhere, listUnscheduled, scheduleUnscheduled, updateEvent, updateUnscheduled, type EventInput } from '../../lib/server/calendar';
+import { setDisplayVisibility } from '../../lib/server/display';
 
 type Services = ReturnType<typeof getIdentityServices>;
 
@@ -71,7 +72,15 @@ export const load: PageServerLoad = async ({ request, url }) => {
   try { occurrenceDates(date, date, [0]); } catch { error(400, 'Invalid calendar date'); }
   const view = parseView(url.searchParams.get('view'));
   const { start, end } = viewRange(date, view);
-  const events = listCalendarPreparation(db, actor, householdId, start, end);
+  const sharedEvents = new Set(
+    role === 'parent'
+      ? (db.prepare('SELECT event_id FROM display_event WHERE household_id = ?').all(householdId) as { event_id: string }[]).map(row => row.event_id)
+      : []
+  );
+  const events = listCalendarPreparation(db, actor, householdId, start, end).map(event => ({
+    ...event,
+    shared: sharedEvents.has(event.id)
+  }));
   const members = db.prepare('SELECT u.id, u.name FROM active_membership m JOIN user u ON u.id = m.user_id WHERE m.household_id = ? ORDER BY u.name').all(householdId) as { id: string; name: string }[];
   return { date, view, start, end, heading: viewHeading(date, view), today, timezone, role, events, members, inbox: listUnscheduled(db, actor, householdId), importSummary: readImportSummary(url), notice: url.searchParams.get('notice'), savedElsewhere: readElsewhere(url) };
 };
@@ -80,15 +89,16 @@ export const actions = {
   saveEvent: async ({ request, url }) => {
     const { db, actor, householdId, origin, role } = await principal(request);
     if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });
-    const form = await request.formData(), input = parseEvent(form), id = String(form.get('id') ?? ''), inbox = String(form.get('inbox') ?? '');
+    const form = await request.formData(), input = parseEvent(form), id = String(form.get('id') ?? ''), inbox = String(form.get('inbox') ?? ''), shared = form.get('shared') === 'yes', hasSharedField = form.has('sharedField') || form.has('shared');
     let saved: string;
     try {
       if (id) { updateEvent(db, actor, householdId, id, input); saved = id; }
       else if (inbox) saved = scheduleUnscheduled(db, actor, householdId, inbox, input);
       else saved = createEvent(db, actor, householdId, input);
+      if (shared || (id && hasSharedField)) setDisplayVisibility(db, actor, householdId, 'event', saved, shared);
     } catch (err) {
-      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', eventError: { id, inbox, input } });
-      return fail(400, { message: 'Unable to save event. Check the date, times and details and try again.', eventError: { id, inbox, input } });
+      if (err instanceof Error && err.message === 'Not authorized') return fail(403, { message: 'Request not authorized.', eventError: { id, inbox, input: { ...input, shared } } });
+      return fail(400, { message: 'Unable to save event. Check the date, times and details and try again.', eventError: { id, inbox, input: { ...input, shared } } });
     }
     redirect(303, calendarRedirect(url, 'event-saved', savedElsewhere(db, actor, householdId, url, saved)));
   },
