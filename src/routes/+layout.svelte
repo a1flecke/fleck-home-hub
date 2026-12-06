@@ -44,6 +44,22 @@
           >{item.label}</a>
         {/each}
       </nav>
+      {#if data.shell}
+        {@const remindersActive = page.url.pathname === '/notifications' || page.url.pathname.startsWith('/notifications/')}
+        <a
+          href={resolve('/notifications')}
+          aria-current={remindersActive ? 'page' : undefined}
+          aria-label={data.shell.attentionCount > 0 ? `Reminders (${data.shell.attentionCount})` : 'Reminders'}
+          class={remindersActive
+            ? 'inline-flex min-h-10 items-center gap-1.5 rounded-xl bg-teal-50 px-3 py-1.5 text-sm font-semibold text-teal-900'
+            : 'inline-flex min-h-10 items-center gap-1.5 rounded-xl px-3 py-1.5 text-sm font-medium text-stone-700 hover:bg-stone-100 hover:text-teal-900'}
+        >
+          <span>Reminders</span>
+          {#if data.shell.attentionCount > 0}
+            <span class="inline-flex min-w-5 items-center justify-center rounded-full bg-rose-600 px-1.5 py-0.5 text-xs font-bold text-white">{data.shell.attentionCount}</span>
+          {/if}
+        </a>
+      {/if}
     </div>
   </header>
 {/if}

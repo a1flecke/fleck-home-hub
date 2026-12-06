@@ -101,6 +101,10 @@
   <section aria-labelledby="account-heading" class="mt-6 rounded-2xl bg-white p-5 shadow-sm">
     <h2 id="account-heading" class="text-xl font-bold">Account &amp; security</h2>
     <p class="mt-3">
+      <a href={resolve('/notifications')} class="font-semibold text-teal-800 underline">Reminders &amp; notification preferences</a>
+    </p>
+    <p class="mt-1 text-sm text-stone-700">Choose which reminders appear for pending reviews, bills, payday, and today’s events.</p>
+    <p class="mt-4">
       <a href={resolve('/settings/sessions')} class="font-semibold text-teal-800 underline">Signed-in devices</a>
     </p>
     <p class="mt-1 text-sm text-stone-700">Review active sessions for your account and sign out other devices.</p>
