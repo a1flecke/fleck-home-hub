@@ -5,6 +5,8 @@ import { localDate } from '../../lib/chores/recurrence';
 import { setHouseholdTimezone } from '../../lib/server/recurring';
 import { setPayday } from '../../lib/server/payouts';
 import { nextPayday } from '../../lib/earnings/payday';
+import { isManagedEmail } from '../../lib/server/managed-children';
+import { writeSessionCookies } from '../../lib/server/session-cookies';
 
 async function member(request: Request) {
   const access = await requestAccess(request);
@@ -66,5 +68,39 @@ export const actions: Actions = {
       return fail(400, { message: 'Enter a valid household time zone.', timezoneError: timezone });
     }
     return { ok: true, message: 'Household time zone saved.' };
+  },
+  changePassword: async ({ request, cookies }) => {
+    const access = await member(request);
+    if (request.headers.get('origin') !== access.origin || access.role !== 'parent' || isManagedEmail(access.session.user.email)) {
+      return fail(403, { message: 'Request not authorized.', passwordError: true });
+    }
+    const form = await request.formData();
+    const currentPassword = String(form.get('currentPassword') ?? '');
+    const newPassword = String(form.get('newPassword') ?? '');
+    const confirmPassword = String(form.get('confirmPassword') ?? '');
+    const revokeOtherSessions = form.has('revokeOtherSessions');
+
+    if (!currentPassword || newPassword.length < 8 || newPassword.length > 128) {
+      return fail(400, { message: 'Enter your current password and a new password of at least 8 characters.', passwordError: true });
+    }
+    if (newPassword !== confirmPassword) {
+      return fail(400, { message: 'New password and confirmation do not match.', passwordError: true });
+    }
+
+    try {
+      const response = await access.auth.api.changePassword({
+        body: { currentPassword, newPassword, revokeOtherSessions },
+        headers: request.headers,
+        asResponse: true
+      });
+      if (!response.ok) {
+        return fail(400, { message: 'Unable to change password. Check your current password and try again.', passwordError: true });
+      }
+      const setCookies = response.headers.getSetCookie();
+      if (setCookies.length) writeSessionCookies(cookies, setCookies);
+      return { ok: true, message: revokeOtherSessions ? 'Password updated and other devices signed out.' : 'Password updated.' };
+    } catch {
+      return fail(400, { message: 'Unable to change password. Check your current password and try again.', passwordError: true });
+    }
   }
 };

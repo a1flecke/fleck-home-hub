@@ -4,12 +4,17 @@ import { freshHousehold } from './support/households';
 import { pageModule } from './support/modules';
 import { hydrated, settle } from './support/navigation';
 
-test('sign-in cannot submit before hydration', async ({ browser }) => {
+test('sign-in submits natively without JavaScript', async ({ browser }) => {
+  const parent = (await freshHousehold({ members: [{ name: 'Sample Parent', role: 'parent' }] })).members['Sample Parent'];
   const context = await browser.newContext({ javaScriptEnabled: false });
   try {
     const page = await context.newPage();
     await page.goto('/sign-in');
-    await expect(page.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
+    await page.getByLabel('Email').fill(parent.email);
+    await page.getByLabel('Password').fill(parent.password);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await expect(page.getByText('Parent dashboard')).toBeVisible({ timeout: 5000 });
   } finally { await context.close(); }
 });
 
@@ -27,7 +32,7 @@ test('sign-in preserves credentials typed before hydration and signs in', async 
     const password = page.getByLabel('Password');
     await email.fill(parent.email);
     await password.fill(parent.password);
-    await expect(page.getByRole('button', { name: 'Sign in' })).toBeDisabled();
+    await expect(page.getByRole('button', { name: 'Sign in' })).toBeEnabled();
     release();
     await hydrated(page);
     await expect(email).toHaveValue(parent.email);

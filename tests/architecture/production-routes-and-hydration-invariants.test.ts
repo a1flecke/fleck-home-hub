@@ -35,8 +35,8 @@ export function signInHydrationFindings(signInSource: string): string[] {
   if (/\bbind:value\b/.test(signInSource)) {
     findings.push('sign-in/+page.svelte must not use bind:value on credentials (clobbers pre-hydration typing/autofill)');
   }
-  if (!/\bnew\s+FormData\s*\(/.test(signInSource)) {
-    findings.push('sign-in/+page.svelte should read submitted credentials from FormData');
+  if (!/\bnew\s+FormData\s*\(/.test(signInSource) && !/<form\b[^>]*\bmethod=["']POST["']/i.test(signInSource)) {
+    findings.push('sign-in/+page.svelte should read submitted credentials from FormData or use a native method="POST" form');
   }
   return findings;
 }
@@ -74,7 +74,7 @@ it('detects test-only routes, sign-in bind:value, and grocery live-refresh regre
 
   expect(signInHydrationFindings('<input type="email" bind:value={email} />')).toEqual([
     'sign-in/+page.svelte must not use bind:value on credentials (clobbers pre-hydration typing/autofill)',
-    'sign-in/+page.svelte should read submitted credentials from FormData'
+    'sign-in/+page.svelte should read submitted credentials from FormData or use a native method="POST" form'
   ]);
 
   expect(groceryLiveRefreshFindings('<input type="hidden" name="version" value={item.version} />')).toEqual([
