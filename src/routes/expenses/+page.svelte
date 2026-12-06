@@ -71,6 +71,48 @@
     <div class="rounded-xl bg-teal-50 p-4"><p>Total recorded paid for selected due dates</p><p class="text-2xl font-bold tabular-nums">{dollars(data.paidTotal)}</p></div>
   </div>
 
+  {#if data.categoryBreakdown.length || data.monthlySummary.length}
+    <div class="mt-5 grid gap-4 md:grid-cols-2">
+      <section aria-labelledby="category-breakdown" class={panel}>
+        <h2 id="category-breakdown" class="text-lg font-bold">By category</h2>
+        <ul class="mt-3 divide-y divide-stone-200">
+          {#each data.categoryBreakdown as row (row.category)}
+            {@const pct = row.plannedCents > 0 ? Math.min(100, Math.round((row.paidCents / row.plannedCents) * 100)) : 100}
+            <li class="py-2.5">
+              <div class="flex items-baseline justify-between gap-2 text-sm">
+                <span class="font-semibold">{row.category} <span class="font-normal text-stone-600">({row.count})</span></span>
+                <span class="tabular-nums text-stone-800">{dollars(row.paidCents)} / {dollars(row.plannedCents)}</span>
+              </div>
+              <div class="mt-1.5 h-2 w-full overflow-hidden rounded-full bg-stone-100" aria-hidden="true">
+                <div class="h-full rounded-full bg-teal-600" style={`width: ${pct}%`}></div>
+              </div>
+              {#if row.remainingCents > 0}
+                <p class="mt-1 text-xs text-stone-600">{dollars(row.remainingCents)} remaining</p>
+              {/if}
+            </li>
+          {/each}
+        </ul>
+      </section>
+
+      <section aria-labelledby="monthly-summary" class={panel}>
+        <h2 id="monthly-summary" class="text-lg font-bold">Monthly cash-flow summary</h2>
+        <ul class="mt-3 divide-y divide-stone-200">
+          {#each data.monthlySummary as row (row.month)}
+            <li class="py-2.5">
+              <div class="flex items-baseline justify-between gap-2 text-sm">
+                <span class="font-semibold">{row.label} <span class="font-normal text-stone-600">({row.count} {row.count === 1 ? 'bill' : 'bills'})</span></span>
+                <span class="tabular-nums font-semibold text-stone-900">{dollars(row.plannedCents)} planned</span>
+              </div>
+              <p class="mt-1 text-xs text-stone-700 tabular-nums">
+                Recorded paid: {dollars(row.paidCents)} · Remaining: {dollars(row.remainingCents)}
+              </p>
+            </li>
+          {/each}
+        </ul>
+      </section>
+    </div>
+  {/if}
+
   <Disclosure class={'mt-5 ' + panel} expanded={!!addDraft}>
     <summary class="cursor-pointer text-lg font-semibold text-teal-800">Add expense</summary>
     <PlanForm action={action('save')} label="Add expense" initial={addDraft ?? { dueDate: data.date }} />

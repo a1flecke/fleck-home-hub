@@ -2,6 +2,7 @@ import { error, fail, redirect } from '@sveltejs/kit';
 import { randomUUID } from 'node:crypto';
 import type { Actions, PageServerLoad } from './$types';
 import { expenseDates, type ExpenseCadence } from '../../lib/expenses/recurrence';
+import { summarizeExpensesByCategory, summarizeExpensesByMonth } from '../../lib/expenses/summary';
 import { createExpense, expenseToday, listExpensePlans, listExpenses, setExpenseState, skipExpense, updateExpense } from '../../lib/server/expenses';
 import { listExpensePayments, recordExpensePayment, reverseExpensePayment } from '../../lib/server/expense-payments';
 import { primaryActiveMembership } from '../../lib/server/household-access';
@@ -78,7 +79,9 @@ export const load: PageServerLoad = async ({ request, url }) => {
     today, date, through, days, overdueFrom, overdueThrough, notice: url.searchParams.get('notice'), selected: selected.map(occurrence),
     overdue: past.map(occurrence).filter(item => !item.paid), history: paymentHistory, plans,
     plannedTotal: selected.reduce((total, item) => total + item.amountCents, 0),
-    paidTotal: selectedPayments.reduce((total, item) => total + (item.reversedAt ? 0 : item.amountCents), 0)
+    paidTotal: selectedPayments.reduce((total, item) => total + (item.reversedAt ? 0 : item.amountCents), 0),
+    categoryBreakdown: summarizeExpensesByCategory(selected, selectedPayments),
+    monthlySummary: summarizeExpensesByMonth(selected, selectedPayments)
   };
 };
 
