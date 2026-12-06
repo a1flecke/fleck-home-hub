@@ -56,7 +56,7 @@ export const DISPLAY_SHARED_PAGE_SIZE = 20;
  * An event series belongs to the sharing window when it is active and can occur between `today`
  * and `end`; a one-off event must start in the window. Takes `end`, `today`, `today`.
  */
-const windowEvent = `e.cancelled = 0 AND e.start_date <= ? AND (e.end_date IS NULL OR e.end_date >= ?) AND (e.weekdays IS NOT NULL OR (e.start_date >= ? AND NOT EXISTS (SELECT 1 FROM calendar_exception ex WHERE ex.event_id = e.id AND ex.occurrence_date = e.start_date)))`;
+const windowEvent = `e.cancelled = 0 AND e.start_date <= ? AND (e.end_date IS NULL OR e.end_date >= ?) AND (e.recurrence != 'none' OR e.weekdays IS NOT NULL OR (COALESCE(e.span_end_date, e.start_date) >= ? AND NOT EXISTS (SELECT 1 FROM calendar_exception ex WHERE ex.event_id = e.id AND ex.occurrence_date = e.start_date)))`;
 
 /**
  * Chores due in the sharing window that the display could show on their day: skipped and
@@ -73,11 +73,11 @@ const windowChores = `SELECT c.id, c.title, c.due_date AS date FROM chore c LEFT
  */
 export function displayChoices(db: Database.Database, actor: string, household: string, today: string, end: string, page: number) {
   if (membership(db, actor, household) !== 'parent') throw new Error('Not authorized');
-  const events = db.prepare(`SELECT e.id, e.title, e.start_date AS date, e.weekdays IS NOT NULL AS repeats, EXISTS(SELECT 1 FROM display_event d WHERE d.event_id = e.id AND d.household_id = e.household_id) AS shared FROM calendar_event e WHERE e.household_id = ? AND ${windowEvent} ORDER BY e.start_date, e.title, e.id`)
+  const events = db.prepare(`SELECT e.id, e.title, e.start_date AS date, (e.recurrence != 'none' OR e.weekdays IS NOT NULL) AS repeats, EXISTS(SELECT 1 FROM display_event d WHERE d.event_id = e.id AND d.household_id = e.household_id) AS shared FROM calendar_event e WHERE e.household_id = ? AND ${windowEvent} ORDER BY e.start_date, e.title, e.id`)
     .all(household, end, today, today) as { id: string; title: string; date: string; repeats: number; shared: number }[];
   const chores = db.prepare(`SELECT w.id, w.title, w.date, EXISTS(SELECT 1 FROM display_chore d WHERE d.chore_id = w.id AND d.household_id = ?) AS shared FROM (${windowChores}) w ORDER BY w.date, w.title, w.id`)
     .all(household, household, today, end, today) as { id: string; title: string; date: string; shared: number }[];
-  const outside = `SELECT 'event' AS kind, e.id, e.title, e.start_date AS date, e.weekdays IS NOT NULL AS repeats, e.cancelled FROM display_event d JOIN calendar_event e ON e.id = d.event_id AND e.household_id = d.household_id WHERE d.household_id = ? AND NOT (${windowEvent})
+  const outside = `SELECT 'event' AS kind, e.id, e.title, e.start_date AS date, (e.recurrence != 'none' OR e.weekdays IS NOT NULL) AS repeats, e.cancelled FROM display_event d JOIN calendar_event e ON e.id = d.event_id AND e.household_id = d.household_id WHERE d.household_id = ? AND NOT (${windowEvent})
     UNION ALL SELECT 'chore' AS kind, c.id, c.title, c.due_date AS date, 0 AS repeats, c.cancelled_at IS NOT NULL AS cancelled FROM display_chore d JOIN chore c ON c.id = d.chore_id AND c.household_id = d.household_id WHERE d.household_id = ? AND c.id NOT IN (SELECT id FROM (${windowChores}))`;
   const params = [household, end, today, today, household, household, today, end, today];
   const total = (db.prepare(`SELECT COUNT(*) AS total FROM (${outside})`).get(...params) as { total: number }).total;

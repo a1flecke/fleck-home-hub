@@ -1,12 +1,64 @@
 import type Database from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
-import { addCalendarDays } from '../calendar/dates';
+import { addCalendarDays, dayMs, parseCalendarDate } from '../calendar/dates';
+import {
+  eventOccurrenceDates,
+  eventOccursOnDateInSchedule,
+  hasEventRecurrenceOccurrence,
+  normalizeEventRecurrence,
+  type EventRecurrence,
+  type EventSchedule
+} from '../calendar/recurrence';
 import { hasRecurrenceOccurrence, occurrenceDates } from '../chores/recurrence';
 
 const QUERY_CHUNK_SIZE = 500;
 
-export type EventInput = { title: string; date: string; endDate?: string; startTime?: string; endTime?: string; allDay: boolean; weekdays?: number[]; participants?: string[]; description?: string; location?: string };
-type Row = { id: string; title: string; start_date: string; end_date: string | null; start_time: string | null; end_time: string | null; all_day: number; weekdays: string | null; description: string | null; location: string | null };
+export type EventInput = {
+  title: string;
+  date: string;
+  endDate?: string;
+  spanEndDate?: string;
+  startTime?: string;
+  endTime?: string;
+  allDay: boolean;
+  recurrence?: EventRecurrence;
+  weekdays?: number[];
+  participants?: string[];
+  description?: string;
+  location?: string;
+};
+type Row = {
+  id: string;
+  title: string;
+  start_date: string;
+  end_date: string | null;
+  span_end_date: string | null;
+  start_time: string | null;
+  end_time: string | null;
+  all_day: number;
+  recurrence: EventRecurrence;
+  weekdays: string | null;
+  description: string | null;
+  location: string | null;
+};
+
+function rowSchedule(row: Pick<Row, 'start_date' | 'end_date' | 'span_end_date' | 'recurrence' | 'weekdays'>): { schedule: EventSchedule; weekdays: number[]; recurrence: EventRecurrence } {
+  const weekdays = row.weekdays ? JSON.parse(row.weekdays) as number[] : [];
+  const recurrence: EventRecurrence = row.recurrence && row.recurrence !== 'none'
+    ? row.recurrence
+    : weekdays.length ? 'weekly' : 'none';
+  return {
+    recurrence,
+    weekdays,
+    schedule: {
+      startDate: row.start_date,
+      endDate: row.end_date,
+      spanEndDate: row.span_end_date,
+      recurrence,
+      weekdays
+    }
+  };
+}
 
 function requireMember(db: Database.Database, actor: string, household: string, parent = false) {
   const member = db.prepare('SELECT role FROM active_membership WHERE user_id = ? AND household_id = ?').get(actor, household) as { role: string } | undefined;
@@ -17,16 +69,46 @@ function validate(input: EventInput) {
   const title = input.title.trim();
   const description = input.description?.trim() || null;
   const location = input.location?.trim() || null;
+  const endDate = input.endDate?.trim() || '';
+  const spanEndDate = input.spanEndDate?.trim() || '';
   occurrenceDates(input.date, input.date, [0]);
-  if (input.endDate) occurrenceDates(input.endDate, input.endDate, [0]);
-  if (!title || title.length > 120 || (description && description.length > 1000) || (location && location.length > 200) || (input.endDate && input.endDate < input.date)) throw new Error('Invalid event');
+  if (endDate) occurrenceDates(endDate, endDate, [0]);
+  if (spanEndDate) occurrenceDates(spanEndDate, spanEndDate, [0]);
+  if (!title || title.length > 120 || (description && description.length > 1000) || (location && location.length > 200) || (endDate && endDate < input.date)) throw new Error('Invalid event');
   if (!input.allDay && (!/^([01]\d|2[0-3]):[0-5]\d$/.test(input.startTime ?? '') || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.endTime ?? '') || input.endTime! <= input.startTime!)) throw new Error('Invalid event time');
-  if (input.weekdays?.length) {
-    occurrenceDates(input.date, input.date, input.weekdays);
-    if (!hasRecurrenceOccurrence(input.date, input.endDate, input.weekdays)) throw new Error('Recurrence has no occurrences');
+
+  const recurrence = normalizeEventRecurrence(input.recurrence, input.weekdays);
+  const needsWeekdays = recurrence === 'weekly' || recurrence === 'biweekly';
+  const weekdays = needsWeekdays ? [...new Set(input.weekdays ?? [])].sort((a, b) => a - b) : [];
+
+  if (needsWeekdays) {
+    if (!weekdays.length) throw new Error('Recurrence requires at least one weekday');
+    occurrenceDates(input.date, input.date, weekdays);
+    if (!hasRecurrenceOccurrence(input.date, endDate || undefined, weekdays)) throw new Error('Recurrence has no occurrences');
   }
-  if (input.endDate && !input.weekdays?.length) throw new Error('End date requires recurrence');
-  return { title, description, location };
+  if (recurrence !== 'none') {
+    if (spanEndDate) throw new Error('Multi-day end date cannot be combined with recurrence');
+    if (!hasEventRecurrenceOccurrence({ startDate: input.date, endDate: endDate || null, recurrence, weekdays })) {
+      throw new Error('Recurrence has no occurrences');
+    }
+  } else {
+    if (endDate) throw new Error('End date requires recurrence');
+    if (spanEndDate) {
+      if (spanEndDate < input.date || parseCalendarDate(spanEndDate) - parseCalendarDate(input.date) > 366 * dayMs) {
+        throw new Error('Invalid multi-day event span');
+      }
+    }
+  }
+
+  return {
+    title,
+    description,
+    location,
+    recurrence,
+    weekdays: weekdays.length ? weekdays : null,
+    endDate: endDate || null,
+    spanEndDate: spanEndDate && spanEndDate > input.date ? spanEndDate : null
+  };
 }
 
 export function createEvent(db: Database.Database, actor: string, household: string, input: EventInput): string {
@@ -37,7 +119,24 @@ export function createEvent(db: Database.Database, actor: string, household: str
     if (participants.length > 100 || participants.some(id => !db.prepare('SELECT 1 FROM active_membership WHERE user_id = ? AND household_id = ?').get(id, household))) throw new Error('Invalid participants');
     const id = randomUUID();
     const now = new Date().toISOString();
-    db.prepare('INSERT INTO calendar_event (id, household_id, creator_id, title, description, location, start_date, end_date, start_time, end_time, all_day, weekdays, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(id, household, actor, values.title, values.description, values.location, input.date, input.endDate || null, input.allDay ? null : input.startTime, input.allDay ? null : input.endTime, Number(input.allDay), input.weekdays?.length ? JSON.stringify([...new Set(input.weekdays)].sort()) : null, now, now);
+    db.prepare('INSERT INTO calendar_event (id, household_id, creator_id, title, description, location, start_date, end_date, span_end_date, start_time, end_time, all_day, recurrence, weekdays, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)').run(
+      id,
+      household,
+      actor,
+      values.title,
+      values.description,
+      values.location,
+      input.date,
+      values.endDate,
+      values.spanEndDate,
+      input.allDay ? null : input.startTime,
+      input.allDay ? null : input.endTime,
+      Number(input.allDay),
+      values.recurrence,
+      values.weekdays ? JSON.stringify(values.weekdays) : null,
+      now,
+      now
+    );
     for (const user of participants) db.prepare('INSERT INTO calendar_participant VALUES (?, ?, ?)').run(id, household, user);
     return id;
   }).immediate();
@@ -103,19 +202,17 @@ export function householdEventOccurrences(
   occurrenceDates(from, through, [0]);
   const includeParticipants = options?.includeParticipants ?? true;
   const rows = db.prepare(
-    'SELECT * FROM calendar_event WHERE household_id = ? AND cancelled = 0 AND start_date <= ? AND ((weekdays IS NULL AND start_date >= ?) OR (weekdays IS NOT NULL AND (end_date IS NULL OR end_date >= ?)))'
-  ).all(household, through, from, from) as Row[];
+    "SELECT * FROM calendar_event WHERE household_id = ? AND cancelled = 0 AND start_date <= ? AND ((recurrence = 'none' AND weekdays IS NULL AND start_date >= ?) OR (recurrence = 'none' AND weekdays IS NULL AND span_end_date IS NOT NULL AND span_end_date >= ?) OR ((recurrence != 'none' OR weekdays IS NOT NULL) AND (end_date IS NULL OR end_date >= ?)))"
+  ).all(household, through, from, from, from) as Row[];
 
   const candidates = rows.flatMap(row => {
-    const weekdays = row.weekdays ? JSON.parse(row.weekdays) as number[] : [];
-    const start = from > row.start_date ? from : row.start_date;
-    const end = row.end_date && row.end_date < through ? row.end_date : through;
-    const dates = row.weekdays ? occurrenceDates(start, end, weekdays) : row.start_date >= from && row.start_date <= through ? [row.start_date] : [];
-    return dates.length ? [{ row, weekdays, dates }] : [];
+    const { schedule, weekdays, recurrence } = rowSchedule(row);
+    const dates = eventOccurrenceDates(schedule, from, through);
+    return dates.length ? [{ row, recurrence, weekdays, dates }] : [];
   });
   if (!candidates.length) return [];
 
-  const recurringIds = candidates.filter(item => item.row.weekdays !== null).map(item => item.row.id);
+  const recurringIds = candidates.filter(item => item.recurrence !== 'none').map(item => item.row.id);
   const exceptions = recurringIds.length ? batchExceptions(db, recurringIds, from, through) : new Map<string, Set<string>>();
 
   const active = candidates.flatMap(item => {
@@ -129,22 +226,34 @@ export function householdEventOccurrences(
     ? batchParticipants(db, active.map(item => item.row.id))
     : new Map<string, string[]>();
 
-  return active.flatMap(({ row, weekdays, dates }) => {
+  return active.flatMap(({ row, recurrence, weekdays, dates }) => {
     const participants = participantsByEvent.get(row.id) ?? [];
-    return dates.map(date => ({ id: row.id, title: row.title, date, seriesDate: row.start_date, endDate: row.end_date, startTime: row.start_time, endTime: row.end_time, allDay: !!row.all_day, weekdays, participants, description: row.description, location: row.location }));
+    return dates.map(date => ({
+      id: row.id,
+      title: row.title,
+      date,
+      seriesDate: row.start_date,
+      endDate: row.end_date,
+      spanEndDate: row.span_end_date,
+      startTime: row.start_time,
+      endTime: row.end_time,
+      allDay: !!row.all_day,
+      recurrence,
+      weekdays,
+      participants,
+      description: row.description,
+      location: row.location
+    }));
   }).sort((a, b) => a.date.localeCompare(b.date) || (a.startTime ?? '').localeCompare(b.startTime ?? '') || a.title.localeCompare(b.title));
 }
 
 function eventOccursOnDate(db: Database.Database, household: string, id: string, date: string): boolean {
   occurrenceDates(date, date, [0]);
-  const row = db.prepare('SELECT start_date, end_date, weekdays FROM calendar_event WHERE id = ? AND household_id = ? AND cancelled = 0')
-    .get(id, household) as Pick<Row, 'start_date' | 'end_date' | 'weekdays'> | undefined;
-  if (!row || date < row.start_date || (row.end_date && date > row.end_date)) return false;
-  if (row.weekdays) {
-    if (!occurrenceDates(date, date, JSON.parse(row.weekdays) as number[]).length) return false;
-  } else if (row.start_date !== date) {
-    return false;
-  }
+  const row = db.prepare('SELECT start_date, end_date, span_end_date, recurrence, weekdays FROM calendar_event WHERE id = ? AND household_id = ? AND cancelled = 0')
+    .get(id, household) as Pick<Row, 'start_date' | 'end_date' | 'span_end_date' | 'recurrence' | 'weekdays'> | undefined;
+  if (!row) return false;
+  const { schedule } = rowSchedule(row);
+  if (!eventOccursOnDateInSchedule(schedule, date)) return false;
   return !db.prepare('SELECT 1 FROM calendar_exception WHERE event_id = ? AND occurrence_date = ?').get(id, date);
 }
 
@@ -166,44 +275,45 @@ export function findSavedEventElsewhere(
   viewedRange: { start: string; end: string } | null
 ): string | null {
   requireMember(db, actor, household);
-  const row = db.prepare('SELECT id, start_date, end_date, weekdays FROM calendar_event WHERE id = ? AND household_id = ? AND cancelled = 0')
-    .get(id, household) as Pick<Row, 'id' | 'start_date' | 'end_date' | 'weekdays'> | undefined;
+  const row = db.prepare('SELECT id, start_date, end_date, span_end_date, recurrence, weekdays FROM calendar_event WHERE id = ? AND household_id = ? AND cancelled = 0')
+    .get(id, household) as Pick<Row, 'id' | 'start_date' | 'end_date' | 'span_end_date' | 'recurrence' | 'weekdays'> | undefined;
   if (!row) return null;
-  if (!row.weekdays) {
-    if (viewedRange && row.start_date >= viewedRange.start && row.start_date <= viewedRange.end) return null;
+  const { schedule, recurrence } = rowSchedule(row);
+  if (recurrence === 'none') {
+    const spanEnd = row.span_end_date || row.start_date;
+    if (viewedRange && row.start_date <= viewedRange.end && spanEnd >= viewedRange.start) return null;
     return row.start_date;
   }
 
-  const weekdays = JSON.parse(row.weekdays) as number[];
   const exceptions = new Set(db.prepare('SELECT occurrence_date FROM calendar_exception WHERE event_id = ?').pluck().all(row.id) as string[]);
   const uncancelledIn = (from: string, through: string): string[] => {
     const start = from > row.start_date ? from : row.start_date;
     const end = row.end_date && row.end_date < through ? row.end_date : through;
     if (start > end) return [];
-    return occurrenceDates(start, end, weekdays).filter(date => !exceptions.has(date));
+    return eventOccurrenceDates(schedule, start, end).filter(date => !exceptions.has(date));
   };
 
   if (viewedRange && uncancelledIn(viewedRange.start, viewedRange.end).length > 0) return null;
   const forwardFrom = viewedRange && viewedRange.start > row.start_date ? viewedRange.start : row.start_date;
-  const upcoming = uncancelledIn(forwardFrom, addCalendarDays(forwardFrom, 365));
+  const upcoming = uncancelledIn(forwardFrom, addCalendarDays(forwardFrom, 399));
   if (upcoming.length > 0) return upcoming[0];
 
   if (viewedRange && viewedRange.start > row.start_date) {
-    const recentPast = uncancelledIn(addCalendarDays(viewedRange.start, -365), addCalendarDays(viewedRange.start, -1));
+    const recentPast = uncancelledIn(addCalendarDays(viewedRange.start, -399), addCalendarDays(viewedRange.start, -1));
     if (recentPast.length > 0) return recentPast[recentPast.length - 1];
   }
-  return uncancelledIn(row.start_date, addCalendarDays(row.start_date, 365))[0] ?? null;
+  return uncancelledIn(row.start_date, addCalendarDays(row.start_date, 399))[0] ?? null;
 }
 
 export function cancelOccurrence(db: Database.Database, actor: string, household: string, id: string, date: string): void {
   occurrenceDates(date, date, [0]);
   db.transaction(() => {
     requireMember(db, actor, household, true);
-    const event = db.prepare('SELECT start_date, end_date, weekdays FROM calendar_event WHERE id = ? AND household_id = ? AND cancelled = 0')
-      .get(id, household) as Pick<Row, 'start_date' | 'end_date' | 'weekdays'> | undefined;
-    if (!event || !event.weekdays) throw new Error('Only repeating event occurrences can be cancelled');
-    const inRange = date >= event.start_date && (!event.end_date || date <= event.end_date);
-    if (!inRange || !occurrenceDates(date, date, JSON.parse(event.weekdays) as number[]).length) throw new Error('Event occurrence not found');
+    const event = db.prepare('SELECT start_date, end_date, span_end_date, recurrence, weekdays FROM calendar_event WHERE id = ? AND household_id = ? AND cancelled = 0')
+      .get(id, household) as Pick<Row, 'start_date' | 'end_date' | 'span_end_date' | 'recurrence' | 'weekdays'> | undefined;
+    if (!event || (event.recurrence === 'none' && !event.weekdays)) throw new Error('Only repeating event occurrences can be cancelled');
+    const { schedule } = rowSchedule(event);
+    if (!eventOccursOnDateInSchedule(schedule, date)) throw new Error('Event occurrence not found');
     if (db.prepare('SELECT 1 FROM calendar_exception WHERE event_id = ? AND occurrence_date = ?').get(id, date)) throw new Error('Event occurrence not found');
     db.prepare('INSERT INTO calendar_exception VALUES (?, ?)').run(id, date);
   }).immediate();
@@ -215,7 +325,22 @@ export function updateEvent(db: Database.Database, actor: string, household: str
     requireMember(db, actor, household, true);
     const participants = [...new Set(input.participants ?? [])];
     if (participants.length > 100 || participants.some(user => !db.prepare('SELECT 1 FROM active_membership WHERE user_id = ? AND household_id = ?').get(user, household))) throw new Error('Invalid participants');
-    const changed = db.prepare('UPDATE calendar_event SET title = ?, description = ?, location = ?, start_date = ?, end_date = ?, start_time = ?, end_time = ?, all_day = ?, weekdays = ?, updated_at = ? WHERE id = ? AND household_id = ? AND cancelled = 0').run(values.title, values.description, values.location, input.date, input.endDate || null, input.allDay ? null : input.startTime, input.allDay ? null : input.endTime, Number(input.allDay), input.weekdays?.length ? JSON.stringify([...new Set(input.weekdays)].sort()) : null, new Date().toISOString(), id, household);
+    const changed = db.prepare('UPDATE calendar_event SET title = ?, description = ?, location = ?, start_date = ?, end_date = ?, span_end_date = ?, start_time = ?, end_time = ?, all_day = ?, recurrence = ?, weekdays = ?, updated_at = ? WHERE id = ? AND household_id = ? AND cancelled = 0').run(
+      values.title,
+      values.description,
+      values.location,
+      input.date,
+      values.endDate,
+      values.spanEndDate,
+      input.allDay ? null : input.startTime,
+      input.allDay ? null : input.endTime,
+      Number(input.allDay),
+      values.recurrence,
+      values.weekdays ? JSON.stringify(values.weekdays) : null,
+      new Date().toISOString(),
+      id,
+      household
+    );
     if (!changed.changes) throw new Error('Event not found');
     db.prepare('DELETE FROM calendar_participant WHERE event_id = ?').run(id);
     for (const user of participants) db.prepare('INSERT INTO calendar_participant VALUES (?, ?, ?)').run(id, household, user);
