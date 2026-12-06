@@ -104,6 +104,47 @@ export function removeGrocery(db: Database.Database, actor: string, household: s
   }).immediate();
 }
 
+export type GroceryStaple = {
+  id: string;
+  name: string;
+  quantity: string;
+  unit: string;
+  category: string;
+};
+
+const MAX_GROCERY_STAPLES = 100;
+
+export function listGroceryStaples(db: Database.Database, actor: string, household: string): GroceryStaple[] {
+  authorize(db, actor, household);
+  return db.prepare(
+    'SELECT id, name, quantity, unit, category FROM grocery_staple WHERE household_id = ? ORDER BY LOWER(name), id LIMIT ?'
+  ).all(household, MAX_GROCERY_STAPLES) as GroceryStaple[];
+}
+
+export function addGroceryStaple(db: Database.Database, actor: string, household: string, input: ItemInput): string {
+  return db.transaction(() => {
+    authorize(db, actor, household);
+    const value = validate(input);
+    const existing = db.prepare('SELECT name FROM grocery_staple WHERE household_id = ?').all(household) as { name: string }[];
+    if (existing.length >= MAX_GROCERY_STAPLES) throw new IngredientValidationError('Staple limit reached');
+    if (existing.some(item => sameGroceryName(item.name, value.name))) throw new Error('Staple already saved');
+    const id = randomUUID();
+    db.prepare(
+      'INSERT INTO grocery_staple (id, household_id, name, quantity, unit, category, created_by, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)'
+    ).run(id, household, value.name, value.quantity, value.unit, value.category, actor, new Date().toISOString());
+    return id;
+  }).immediate();
+}
+
+export function removeGroceryStaple(db: Database.Database, actor: string, household: string, id: string): void {
+  db.transaction(() => {
+    authorize(db, actor, household);
+    if (!db.prepare('DELETE FROM grocery_staple WHERE id = ? AND household_id = ?').run(id, household).changes) {
+      throw new Error('Staple not found');
+    }
+  }).immediate();
+}
+
 /**
  * Removes exactly the bought rows a parent reviewed. The identifiers and versions are
  * untrusted, so every row is re-read and rechecked inside one immediate transaction.

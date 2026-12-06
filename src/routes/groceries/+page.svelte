@@ -20,12 +20,19 @@
     shouldApplyGroceryRefresh,
     type GroceryEditVersion
   } from '../../lib/grocery/live-update';
+  import {
+    applyOfflineQueue,
+    enqueueGroceryOp,
+    offlineQueueStorageKey,
+    parseOfflineQueue,
+    type QueuedGroceryOp
+  } from '../../lib/grocery/offline-queue';
   import GroceryFields from './GroceryFields.svelte';
   import type { PageData } from './$types';
   type Input = { name: string; quantity: string; unit: string; category?: string };
   type Item = PageData['items'][number];
   type ClearFeedback = { ok: boolean; cleared?: number; changed?: boolean; message?: string };
-  let { data, form }: { data: PageData; form: { message?: string; item?: Input; duplicate?: boolean; edit?: Input & { id: string; version: number; completed: boolean }; clear?: ClearFeedback } | null } = $props();
+  let { data, form }: { data: PageData; form: { message?: string; item?: Input; duplicate?: boolean; edit?: Input & { id: string; version: number; completed: boolean }; stapleError?: Input; clear?: ClearFeedback } | null } = $props();
 
   let ready = $state(false);
   let refreshFailed = $state(false);
@@ -47,7 +54,11 @@
   let recoveryOpen = $derived(Boolean(form?.edit && openEdits.includes(form.edit.id)));
   let editingPaused = $derived(addDirty || dirtyEdits.length > 0 || recoveryOpen);
   let items = $state<Item[]>(initial.items.map(item => ({ ...item, category: item.category ?? '' })));
-  let groups = $derived(groupGroceryItems(items, pinnedGroups));
+  let offlineQueue = $state<QueuedGroceryOp[]>([]);
+  let syncingOffline = $state(false);
+  let offlineNotice = $state('');
+  let displayedItems = $derived(applyOfflineQueue(items, offlineQueue));
+  let groups = $derived(groupGroceryItems(displayedItems, pinnedGroups));
   let toBuyCategories = $derived(groupToBuyByCategory(groups.toBuy));
   let clearing = $derived(boughtClearBatch(groups.bought));
   let inFlight = false;
@@ -219,14 +230,78 @@
     if (!autoPaused && document.visibilityState === 'visible') void runRefresh();
   }
 
+  function persistOfflineQueue(next: QueuedGroceryOp[]) {
+    offlineQueue = next;
+    if (typeof window === 'undefined') return;
+    try {
+      const key = offlineQueueStorageKey(data.householdId);
+      if (next.length) window.localStorage.setItem(key, JSON.stringify(next));
+      else window.localStorage.removeItem(key);
+    } catch { /* Storage may be unavailable in private browsing. */ }
+  }
+
+  function clearOfflineQueue() {
+    persistOfflineQueue([]);
+    offlineNotice = '';
+  }
+
+  async function flushOfflineQueue() {
+    if (disposed || authorizationLost || syncingOffline || !offlineQueue.length) return;
+    if (typeof navigator !== 'undefined' && !navigator.onLine) return;
+    syncingOffline = true;
+    let conflicts = 0;
+    try {
+      while (offlineQueue.length && !disposed && !authorizationLost) {
+        const op = offlineQueue[0];
+        const target = op.kind === 'add' ? '/groceries?/add' : '/groceries?/change';
+        const body = new URLSearchParams(
+          op.kind === 'add'
+            ? { name: op.name, quantity: op.quantity, unit: op.unit, category: op.category }
+            : { id: op.id, version: String(op.version), name: op.name, quantity: op.quantity, unit: op.unit, category: op.category, completed: op.completed ? 'yes' : 'no' }
+        );
+        let response: Response;
+        try {
+          response = await fetch(target, {
+            method: 'POST',
+            headers: { accept: 'application/json', 'content-type': 'application/x-www-form-urlencoded', 'x-sveltekit-action': 'true' },
+            body
+          });
+        } catch {
+          // Network dropped mid-sync; keep remaining ops queued.
+          return;
+        }
+        if (response.status === 401) { clearOfflineQueue(); await endSession(); return; }
+        if (response.status === 403) { clearOfflineQueue(); loseAccess(); return; }
+        if (response.status >= 500) return;
+        let resultType = '';
+        try {
+          const payload = (await response.json()) as { type?: string };
+          resultType = payload.type ?? '';
+        } catch { /* ignore */ }
+        if (resultType === 'failure' || response.status === 400 || response.status === 409) {
+          conflicts += 1;
+        }
+        persistOfflineQueue(offlineQueue.slice(1));
+      }
+      offlineNotice = conflicts > 0
+        ? 'Offline changes synced. Some items conflicted with newer updates and were skipped.'
+        : 'Offline changes synced.';
+      await runRefresh(false);
+    } finally {
+      syncingOffline = false;
+    }
+  }
+
   async function endSession() {
     if (disposed || authorizationLost) return;
+    clearOfflineQueue();
     authorizationLost = true;
     refreshFailed = false;
     await goto(resolve('/sign-in'));
   }
 
   function loseAccess() {
+    clearOfflineQueue();
     authorizationLost = true;
     refreshFailed = false;
     manualNotice = '';
@@ -335,13 +410,25 @@
       }
     }
 
+    try {
+      const stored = parseOfflineQueue(window.localStorage.getItem(offlineQueueStorageKey(data.householdId)));
+      if (stored.length) {
+        offlineQueue = stored;
+        if (navigator.onLine) void flushOfflineQueue();
+      }
+    } catch { /* ignore */ }
+
     const tick = () => {
       if (document.visibilityState !== 'visible' || autoPaused) return;
       void runRefresh();
     };
     const onVisibility = () => { if (document.visibilityState === 'visible') tick(); };
     const onOffline = () => { if (!disposed && !authorizationLost) refreshFailed = true; };
-    const onOnline = () => { if (!disposed && !authorizationLost && !autoPaused && document.visibilityState === 'visible') void runRefresh(); };
+    const onOnline = () => {
+      if (disposed || authorizationLost) return;
+      if (offlineQueue.length) void flushOfflineQueue();
+      else if (!autoPaused && document.visibilityState === 'visible') void runRefresh();
+    };
     document.addEventListener('visibilitychange', onVisibility);
     document.addEventListener('toggle', handleToggle, true);
     window.addEventListener('offline', onOffline);
@@ -359,21 +446,92 @@
     };
   });
 
-  const enhanceAdd: SubmitFunction = ({ formElement }) => async ({ result, update }) => {
-    if (result.type === 'redirect' || result.type === 'success') {
+  const enhanceAdd: SubmitFunction = ({ formElement, formData, cancel }) => {
+    const name = String(formData.get('name') ?? '').trim();
+    const quantity = String(formData.get('quantity') ?? '').trim();
+    const unit = String(formData.get('unit') ?? '').trim();
+    const category = String(formData.get('category') ?? '').trim();
+    const queueOfflineAdd = () => {
+      if (!name) return;
+      persistOfflineQueue(enqueueGroceryOp(offlineQueue, {
+        kind: 'add',
+        opId: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()),
+        name,
+        quantity,
+        unit,
+        category
+      }));
       formElement.reset();
       addDirty = false;
       addDraftName = null;
-      manualNotice = '';
-      await update({ invalidateAll: true });
+      offlineNotice = '';
+    };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      cancel();
+      queueOfflineAdd();
       return;
     }
-    await update({ reset: false, invalidateAll: true });
+    return async ({ result, update }) => {
+      if (result.type === 'error') {
+        queueOfflineAdd();
+        return;
+      }
+      if (result.type === 'redirect' || result.type === 'success') {
+        formElement.reset();
+        addDirty = false;
+        addDraftName = null;
+        manualNotice = '';
+        await update({ invalidateAll: true });
+        return;
+      }
+      await update({ reset: false, invalidateAll: true });
+    };
   };
 
-  const enhanceToggle: SubmitFunction = () => async ({ result, update }) => {
+  const enhanceToggle: SubmitFunction = ({ formData, cancel }) => {
+    const id = String(formData.get('id') ?? '');
+    const version = Number(formData.get('version'));
+    const name = String(formData.get('name') ?? '');
+    const quantity = String(formData.get('quantity') ?? '');
+    const unit = String(formData.get('unit') ?? '');
+    const category = String(formData.get('category') ?? '');
+    const completed = formData.get('completed') === 'yes';
+    const queueOfflineToggle = () => {
+      persistOfflineQueue(enqueueGroceryOp(offlineQueue, {
+        kind: 'toggle',
+        opId: typeof crypto !== 'undefined' && 'randomUUID' in crypto ? crypto.randomUUID() : String(Date.now()),
+        id,
+        version,
+        name,
+        quantity,
+        unit,
+        category,
+        completed
+      }));
+      offlineNotice = '';
+    };
+    if (typeof navigator !== 'undefined' && !navigator.onLine) {
+      cancel();
+      queueOfflineToggle();
+      return;
+    }
+    return async ({ result, update }) => {
+      if (result.type === 'error') {
+        queueOfflineToggle();
+        return;
+      }
+      if (result.type === 'redirect' || result.type === 'success') {
+        manualNotice = '';
+        await update({ invalidateAll: true });
+        return;
+      }
+      await update({ reset: false, invalidateAll: true });
+    };
+  };
+
+  const enhanceStaple: SubmitFunction = ({ formElement }) => async ({ result, update }) => {
     if (result.type === 'redirect' || result.type === 'success') {
-      manualNotice = '';
+      formElement.reset();
       await update({ invalidateAll: true });
       return;
     }
@@ -416,15 +574,20 @@
   }
 </script>
 {#snippet groceryItem(item: Item)}
+  {@const isOfflinePending = item.id.startsWith('offline-')}
   <article class="px-4 py-3">
     <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
       <div class="flex min-w-0 flex-1 items-center gap-3">
-        <form method="POST" action="?/change" use:enhance={enhanceToggle} class="shrink-0">
-          <input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={item.version} />
-          <input type="hidden" name="name" value={item.name} /><input type="hidden" name="quantity" value={item.quantity} /><input type="hidden" name="unit" value={item.unit} /><input type="hidden" name="category" value={item.category} />
-          <input type="hidden" name="completed" value={item.completed ? 'no' : 'yes'} />
-          <button class={item.completed ? 'min-h-10 rounded-xl border border-teal-700 px-3 py-1.5 text-sm font-semibold text-teal-800' : 'min-h-10 rounded-xl bg-teal-700 px-3 py-1.5 text-sm font-bold text-white'}>{item.completed ? 'Mark to buy' : 'Mark bought'}</button>
-        </form>
+        {#if !isOfflinePending}
+          <form method="POST" action="?/change" use:enhance={enhanceToggle} class="shrink-0">
+            <input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={item.version} />
+            <input type="hidden" name="name" value={item.name} /><input type="hidden" name="quantity" value={item.quantity} /><input type="hidden" name="unit" value={item.unit} /><input type="hidden" name="category" value={item.category} />
+            <input type="hidden" name="completed" value={item.completed ? 'no' : 'yes'} />
+            <button class={item.completed ? 'min-h-10 rounded-xl border border-teal-700 px-3 py-1.5 text-sm font-semibold text-teal-800' : 'min-h-10 rounded-xl bg-teal-700 px-3 py-1.5 text-sm font-bold text-white'}>{item.completed ? 'Mark to buy' : 'Mark bought'}</button>
+          </form>
+        {:else}
+          <span class="shrink-0 rounded-full bg-amber-100 px-2.5 py-1 text-xs font-semibold text-amber-950">Queued offline</span>
+        {/if}
         <div class="min-w-0 flex-1">
           <div class="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
             <h3 class={item.completed ? 'text-base font-semibold text-stone-500 line-through' : 'text-base font-semibold text-stone-900'}>{item.name}</h3>
@@ -434,21 +597,25 @@
           <p class="sr-only">{item.completed ? 'Bought' : 'To buy'}</p>
         </div>
       </div>
-      <div class="flex items-center gap-2 text-sm">
-        <form method="POST" action="?/remove" use:enhance={enhanceRemove(item.id)}><input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={item.version} /><button class="min-h-10 rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:border-rose-700 hover:text-rose-800">Remove item</button></form>
-      </div>
+      {#if !isOfflinePending}
+        <div class="flex items-center gap-2 text-sm">
+          <form method="POST" action="?/remove" use:enhance={enhanceRemove(item.id)}><input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={item.version} /><button class="min-h-10 rounded-lg border border-stone-300 px-2.5 py-1.5 text-xs font-medium text-stone-700 hover:border-rose-700 hover:text-rose-800">Remove item</button></form>
+        </div>
+      {/if}
     </div>
     {#if removedWhileEditing.includes(item.id)}<p role="status" class="mt-2 rounded-xl bg-amber-50 p-3 text-sm">This item was removed in another session. Your unsaved changes are kept here, but saving will be rejected.</p>{/if}
-    <Disclosure class="mt-2" expanded={form?.edit?.id === item.id}><summary class="cursor-pointer py-1 text-xs font-semibold text-teal-800">Edit item</summary>
-      {@const editState = resolveEditFormVersion(form?.edit, editSnapshots[item.id], item)}
-      <form method="POST" action="?/change" use:enhance={enhanceEdit(item.id)} aria-label={`Edit ${item.name}`} data-grocery-edit={item.id} oninput={(event) => editFormChanged(event, item)} onchange={(event) => editFormChanged(event, item)} class="mt-2 grid gap-3 rounded-xl bg-stone-50 p-3">
-        <input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={editState.version} /><input type="hidden" name="completed" value={editState.completed ? 'yes' : 'no'} />
-        {#key editRounds[item.id] ?? 0}
-          <GroceryFields initial={form?.edit?.id === item.id ? form.edit : item} />
-        {/key}
-        <button class="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white">Save item</button>
-      </form>
-    </Disclosure>
+    {#if !isOfflinePending}
+      <Disclosure class="mt-2" expanded={form?.edit?.id === item.id}><summary class="cursor-pointer py-1 text-xs font-semibold text-teal-800">Edit item</summary>
+        {@const editState = resolveEditFormVersion(form?.edit, editSnapshots[item.id], item)}
+        <form method="POST" action="?/change" use:enhance={enhanceEdit(item.id)} aria-label={`Edit ${item.name}`} data-grocery-edit={item.id} oninput={(event) => editFormChanged(event, item)} onchange={(event) => editFormChanged(event, item)} class="mt-2 grid gap-3 rounded-xl bg-stone-50 p-3">
+          <input type="hidden" name="id" value={item.id} /><input type="hidden" name="version" value={editState.version} /><input type="hidden" name="completed" value={editState.completed ? 'yes' : 'no'} />
+          {#key editRounds[item.id] ?? 0}
+            <GroceryFields initial={form?.edit?.id === item.id ? form.edit : item} />
+          {/key}
+          <button class="rounded-xl bg-teal-700 px-4 py-2.5 text-sm font-bold text-white">Save item</button>
+        </form>
+      </Disclosure>
+    {/if}
   </article>
 {/snippet}
 {#snippet boughtPanel()}
@@ -488,6 +655,14 @@
     {#if ready}<button type="button" onclick={toggleAutoPaused} class="rounded-lg px-2 py-2 text-teal-700 underline">{autoPaused ? 'Resume automatic updates' : 'Pause automatic updates'}</button>{/if}
   </div>
   {#if manualNotice}<p role="status" class="mt-2 rounded-xl bg-amber-50 p-3 text-sm">{manualNotice}</p>{/if}
+  {#if offlineQueue.length}
+    <div role="status" class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 p-3 text-sm text-amber-950">
+      <p>Saved offline ({offlineQueue.length} pending). Will sync automatically when back online.</p>
+      <button type="button" disabled={syncingOffline} onclick={() => void flushOfflineQueue()} class="rounded-lg border border-amber-800 px-3 py-1 font-semibold text-amber-950 disabled:opacity-50">{syncingOffline ? 'Syncing…' : 'Sync now'}</button>
+    </div>
+  {:else if offlineNotice}
+    <p role="status" class="mt-3 rounded-xl bg-teal-50 p-3 text-sm text-teal-900">{offlineNotice}</p>
+  {/if}
   {#if data.summary}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">Added {data.summary.added} {data.summary.added === 1 ? 'item' : 'items'} and skipped {data.summary.skipped}.</p>{/if}
   {#if form?.message}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">{form.message}</p>{/if}
   {#if data.cleared !== null}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">Cleared {data.cleared} bought {data.cleared === 1 ? 'item' : 'items'}. The rest of the list is unchanged.</p>{/if}
@@ -497,6 +672,49 @@
     {#if showDuplicateConfirm}<label class="flex items-center gap-2"><input type="checkbox" name="allowDuplicate" value="yes" /> Add another anyway</label>{/if}
     <button class="rounded-xl bg-teal-700 px-4 py-2.5 font-bold text-white">Add item</button>
   </form>
+  <Disclosure class="mt-5 rounded-2xl bg-white p-4 shadow-sm" expanded={Boolean(form?.stapleError)}>
+    <summary class="cursor-pointer font-bold">Pantry staples <span class="ml-1 rounded-full bg-stone-100 px-2.5 py-0.5 text-xs font-semibold text-stone-700">{data.staples.length}</span></summary>
+    <div class="mt-3 space-y-4">
+      {#if data.staples.length}
+        <ul class="divide-y divide-stone-200 rounded-xl border border-stone-200">
+          {#each data.staples as staple (staple.id)}
+            {@const onList = groups.toBuy.some(item => sameGroceryName(item.name, staple.name))}
+            <li class="flex flex-wrap items-center justify-between gap-2 px-3 py-2 text-sm">
+              <div>
+                <span class="font-semibold">{staple.name}</span>
+                {#if staple.quantity || staple.unit}<span class="ml-1.5 text-stone-600">{staple.quantity} {staple.unit}</span>{/if}
+                {#if staple.category}<span class="ml-1.5 rounded-full bg-stone-100 px-2 py-0.5 text-xs text-stone-600">{staple.category}</span>{/if}
+              </div>
+              <div class="flex items-center gap-2">
+                {#if onList}
+                  <span class="rounded-full bg-teal-50 px-2.5 py-1 text-xs font-semibold text-teal-900">On list</span>
+                {:else}
+                  <form method="POST" action="?/add" use:enhance={enhanceAdd}>
+                    <input type="hidden" name="name" value={staple.name} />
+                    <input type="hidden" name="quantity" value={staple.quantity} />
+                    <input type="hidden" name="unit" value={staple.unit} />
+                    <input type="hidden" name="category" value={staple.category} />
+                    <button class="min-h-9 rounded-lg bg-teal-700 px-3 py-1 text-xs font-bold text-white">Add {staple.name}</button>
+                  </form>
+                {/if}
+                <form method="POST" action="?/removeStaple" use:enhance={enhanceStaple}>
+                  <input type="hidden" name="id" value={staple.id} />
+                  <button class="min-h-9 rounded-lg border border-stone-300 px-2.5 py-1 text-xs text-stone-700" aria-label={`Remove staple ${staple.name}`}>Remove</button>
+                </form>
+              </div>
+            </li>
+          {/each}
+        </ul>
+      {:else}
+        <p class="text-sm text-stone-600">Save frequently bought items here to tap them back onto your list in one click.</p>
+      {/if}
+      <form method="POST" action="?/addStaple" use:enhance={enhanceStaple} aria-label="Save a pantry staple" class="grid gap-3 rounded-xl bg-stone-50 p-3">
+        <p class="text-sm font-semibold">Save a new staple</p>
+        <GroceryFields initial={form?.stapleError ?? { name: '', quantity: '', unit: '', category: '' }} />
+        <button class="rounded-xl border border-teal-700 px-4 py-2 text-sm font-semibold text-teal-800">Save staple</button>
+      </form>
+    </div>
+  </Disclosure>
   <section aria-labelledby="to-buy-heading" class="mt-6">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <h2 id="to-buy-heading" class="text-2xl font-bold">To buy</h2>

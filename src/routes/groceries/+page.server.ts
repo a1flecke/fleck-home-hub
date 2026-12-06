@@ -1,6 +1,6 @@
 import { error, fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
-import { addGrocery, changeGrocery, clearBoughtGroceries, GroceryClearConflictError, GroceryClearValidationError, listGroceries, MAX_BOUGHT_CLEAR_ROWS, removeGrocery } from '../../lib/server/groceries';
+import { addGrocery, addGroceryStaple, changeGrocery, clearBoughtGroceries, GroceryClearConflictError, GroceryClearValidationError, listGroceries, listGroceryStaples, MAX_BOUGHT_CLEAR_ROWS, removeGrocery, removeGroceryStaple } from '../../lib/server/groceries';
 import { getIdentityServices } from '../../lib/server/runtime';
 
 const MAX_CLEAR_BODY_BYTES = 64 * 1024;
@@ -45,7 +45,14 @@ export const load: PageServerLoad = async ({ request, url }) => {
   const summary = addedParam !== null && skippedParam !== null && Number.isInteger(added) && Number.isInteger(skipped) && added >= 0 && skipped >= 0 ? { added, skipped } : null;
   const clearedParam = url.searchParams.get('cleared');
   const cleared = clearedParam !== null && /^\d{1,6}$/.test(clearedParam) ? Number(clearedParam) : null;
-  return { items: listGroceries(db, actor, householdId), summary, cleared, role };
+  return {
+    items: listGroceries(db, actor, householdId),
+    staples: listGroceryStaples(db, actor, householdId),
+    householdId,
+    summary,
+    cleared,
+    role
+  };
 };
 
 export const actions = {
@@ -102,5 +109,38 @@ export const actions = {
       throw err;
     }
     redirect(303, `/groceries?cleared=${cleared}`);
+  },
+  addStaple: async ({ request }) => {
+    const { db, actor, householdId, origin } = await principal(request);
+    if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
+    const form = await request.formData();
+    const staple = {
+      name: String(form.get('name') ?? ''),
+      quantity: String(form.get('quantity') ?? ''),
+      unit: String(form.get('unit') ?? ''),
+      category: String(form.get('category') ?? '')
+    };
+    try {
+      addGroceryStaple(db, actor, householdId, staple);
+    } catch (err) {
+      return fail(400, {
+        message: err instanceof Error && err.message === 'Staple already saved'
+          ? 'That staple is already saved.'
+          : 'Check the staple name and details.',
+        stapleError: staple
+      });
+    }
+    redirect(303, '/groceries');
+  },
+  removeStaple: async ({ request }) => {
+    const { db, actor, householdId, origin } = await principal(request);
+    if (request.headers.get('origin') !== origin) return fail(403, { message: 'Request not authorized.' });
+    const form = await request.formData();
+    try {
+      removeGroceryStaple(db, actor, householdId, String(form.get('id') ?? ''));
+    } catch {
+      return fail(400, { message: 'That staple is no longer available.' });
+    }
+    redirect(303, '/groceries');
   }
 } satisfies Actions;
