@@ -50,8 +50,14 @@ it('adds occurrence links after templates without altering existing calendar or 
     migrate(drizzle(db), { migrationsFolder: 'drizzle' });
     migrate(drizzle(db), { migrationsFolder: 'drizzle' });
 
+    const after = rows();
     expect(linksTable()).toBe('family_checklist_event');
-    expect(rows()).toEqual(before);
+    expect(after.map((tableRows, index) => (
+      index === 4
+        ? tableRows.map(row => { const copy = { ...(row as Record<string, unknown>) }; delete copy.recurrence; delete copy.span_end_date; return copy; })
+        : tableRows
+    ))).toEqual(before);
+    expect(after[4].every(row => (row as { recurrence: unknown; span_end_date: unknown }).recurrence === 'weekly' && (row as { span_end_date: unknown }).span_end_date === null)).toBe(true);
     expect(db.prepare('SELECT COUNT(*) FROM family_checklist_event').pluck().get()).toBe(0);
     db.prepare('INSERT INTO household VALUES (?, ?)').run('away', 'Synthetic outside');
     db.prepare(`INSERT INTO calendar_event (id, household_id, creator_id, title, start_date, all_day, created_at, updated_at)

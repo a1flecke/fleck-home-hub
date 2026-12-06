@@ -316,7 +316,7 @@ export function confirmCalendarImport(
     ).run(batchId, household, actor, key, payloadHash, activeRows.length, skipped, firstDate, now);
 
     const insertEvent = db.prepare(
-      'INSERT INTO calendar_event (id, household_id, creator_id, title, description, location, start_date, end_date, start_time, end_time, all_day, weekdays, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+      'INSERT INTO calendar_event (id, household_id, creator_id, title, description, location, start_date, end_date, start_time, end_time, all_day, recurrence, weekdays, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
     );
     const insertParticipant = db.prepare('INSERT INTO calendar_participant VALUES (?, ?, ?)');
     const insertImportItem = db.prepare(
@@ -337,6 +337,7 @@ export function confirmCalendarImport(
         row.allDay ? null : row.startTime,
         row.allDay ? null : row.endTime,
         Number(row.allDay),
+        row.weekdays.length ? 'weekly' : 'none',
         row.weekdays.length ? JSON.stringify(row.weekdays) : null,
         now,
         now

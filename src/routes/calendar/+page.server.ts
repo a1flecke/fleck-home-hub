@@ -3,7 +3,10 @@ import { listCalendarPreparation } from '../../lib/server/checklists';
 import type { Actions, PageServerLoad } from './$types';
 import { getIdentityServices } from '../../lib/server/runtime';
 import { localDate, occurrenceDates } from '../../lib/chores/recurrence';
+import { parseCalendarDate } from '../../lib/calendar/dates';
 import { parseView, viewHeading, viewRange } from '../../lib/calendar/navigation';
+import { filterEventsByMember } from '../../lib/calendar/presentation';
+import { isEventRecurrence, type EventRecurrence } from '../../lib/calendar/recurrence';
 import { addUnscheduled, archiveUnscheduled, cancelEvent, cancelOccurrence, createEvent, findSavedEventElsewhere, listUnscheduled, scheduleUnscheduled, updateEvent, updateUnscheduled, type EventInput } from '../../lib/server/calendar';
 import { setDisplayVisibility } from '../../lib/server/display';
 
@@ -34,7 +37,50 @@ async function principal(request: Request) {
 }
 
 function parseEvent(form: FormData): EventInput {
-  return { title: String(form.get('title') ?? ''), date: String(form.get('date') ?? ''), endDate: String(form.get('endDate') ?? ''), startTime: String(form.get('startTime') ?? ''), endTime: String(form.get('endTime') ?? ''), allDay: form.has('allDay'), weekdays: form.getAll('weekday').map(Number), participants: form.getAll('participant').map(String), description: String(form.get('description') ?? ''), location: String(form.get('location') ?? '') };
+  const date = String(form.get('date') ?? '');
+  const rawRecurrence = String(form.get('recurrence') ?? '').trim();
+  const rawWeekdays = form.getAll('weekday').map(Number);
+  let recurrence: EventRecurrence = 'none';
+  if (rawRecurrence && isEventRecurrence(rawRecurrence)) {
+    recurrence = rawRecurrence;
+  } else if (!rawRecurrence && rawWeekdays.length) {
+    recurrence = 'weekly';
+  }
+  if (recurrence === 'none' && rawWeekdays.length) {
+    recurrence = 'weekly';
+  }
+
+  let weekdays = rawWeekdays;
+  let endDate = String(form.get('endDate') ?? '');
+  let spanEndDate = String(form.get('spanEndDate') ?? '');
+
+  if (recurrence === 'monthly' || recurrence === 'yearly') {
+    weekdays = [];
+    spanEndDate = '';
+  } else if (recurrence === 'weekly' || recurrence === 'biweekly') {
+    spanEndDate = '';
+    if (!weekdays.length) {
+      try { weekdays = [new Date(parseCalendarDate(date)).getUTCDay()]; } catch { /* validate handles invalid date */ }
+    }
+  } else {
+    weekdays = [];
+    endDate = '';
+  }
+
+  return {
+    title: String(form.get('title') ?? ''),
+    date,
+    endDate,
+    spanEndDate,
+    startTime: String(form.get('startTime') ?? ''),
+    endTime: String(form.get('endTime') ?? ''),
+    allDay: form.has('allDay'),
+    recurrence,
+    weekdays,
+    participants: form.getAll('participant').map(String),
+    description: String(form.get('description') ?? ''),
+    location: String(form.get('location') ?? '')
+  };
 }
 
 function readImportSummary(url: URL): { added: number; skipped: number } | null {
@@ -58,6 +104,8 @@ function calendarRedirect(url: URL, notice: string, elsewhere?: string | null): 
   if (date) params.set('date', date);
   const view = url.searchParams.get('view');
   if (view) params.set('view', view);
+  const member = url.searchParams.get('member');
+  if (member) params.set('member', member);
   params.set('notice', notice);
   if (elsewhere) params.set('elsewhere', elsewhere);
   return `/calendar?${params.toString()}`;
@@ -72,17 +120,20 @@ export const load: PageServerLoad = async ({ request, url }) => {
   try { occurrenceDates(date, date, [0]); } catch { error(400, 'Invalid calendar date'); }
   const view = parseView(url.searchParams.get('view'));
   const { start, end } = viewRange(date, view);
+  const members = db.prepare('SELECT u.id, u.name FROM active_membership m JOIN user u ON u.id = m.user_id WHERE m.household_id = ? ORDER BY u.name').all(householdId) as { id: string; name: string }[];
+  const rawMember = url.searchParams.get('member')?.trim() || '';
+  const selectedMember = members.some(member => member.id === rawMember) ? rawMember : null;
   const sharedEvents = new Set(
     role === 'parent'
       ? (db.prepare('SELECT event_id FROM display_event WHERE household_id = ?').all(householdId) as { event_id: string }[]).map(row => row.event_id)
       : []
   );
-  const events = listCalendarPreparation(db, actor, householdId, start, end).map(event => ({
+  const allEvents = listCalendarPreparation(db, actor, householdId, start, end).map(event => ({
     ...event,
     shared: sharedEvents.has(event.id)
   }));
-  const members = db.prepare('SELECT u.id, u.name FROM active_membership m JOIN user u ON u.id = m.user_id WHERE m.household_id = ? ORDER BY u.name').all(householdId) as { id: string; name: string }[];
-  return { date, view, start, end, heading: viewHeading(date, view), today, timezone, role, events, members, inbox: listUnscheduled(db, actor, householdId), importSummary: readImportSummary(url), notice: url.searchParams.get('notice'), savedElsewhere: readElsewhere(url) };
+  const events = filterEventsByMember(allEvents, selectedMember);
+  return { date, view, start, end, heading: viewHeading(date, view), today, timezone, role, events, members, selectedMember, inbox: listUnscheduled(db, actor, householdId), importSummary: readImportSummary(url), notice: url.searchParams.get('notice'), savedElsewhere: readElsewhere(url) };
 };
 
 export const actions = {

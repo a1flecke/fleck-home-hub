@@ -57,8 +57,14 @@ it('adds optional responsibility without changing checklist, completion, templat
     migrate(drizzle(db), { migrationsFolder: 'drizzle' });
     migrate(drizzle(db), { migrationsFolder: 'drizzle' });
 
+    const after = snapshot();
     expect(table.get()).toBe('family_checklist_item_assignment');
-    expect(snapshot()).toEqual(before);
+    expect(after.map((tableRows, index) => (
+      index === 4
+        ? tableRows.map(row => { const copy = { ...(row as Record<string, unknown>) }; delete copy.recurrence; delete copy.span_end_date; return copy; })
+        : tableRows
+    ))).toEqual(before);
+    expect(after[4].every(row => (row as { recurrence: unknown; span_end_date: unknown }).recurrence === 'none' && (row as { span_end_date: unknown }).span_end_date === null)).toBe(true);
     const assignments = db.prepare('SELECT item_id FROM family_checklist_item_assignment').pluck();
     expect(assignments.all()).toEqual([]);
     const assign = db.prepare('INSERT INTO family_checklist_item_assignment VALUES (?, ?, ?, ?)');

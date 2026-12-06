@@ -44,13 +44,15 @@ it('upgrades the contiguous display-pairing baseline without altering household 
     expect(before.every(rows => rows.length > 0)).toBe(true);
     migrateDrizzle(drizzle(db), { migrationsFolder: 'drizzle' });
     const after = readRows();
-    // Later migrations add nullable chore cancel columns and grocery_item.category (default ''); every previously stored value must survive.
+    // Later migrations add nullable chore cancel columns, calendar_event recurrence/span_end_date, and grocery_item.category (default ''); every previously stored value must survive.
     expect(after.map((rows, index) => {
       if (index === 2) return rows.map(row => { const copy = { ...(row as Record<string, unknown>) }; delete copy.cancelled_at; delete copy.cancelled_by; return copy; });
+      if (index === 6) return rows.map(row => { const copy = { ...(row as Record<string, unknown>) }; delete copy.recurrence; delete copy.span_end_date; return copy; });
       if (index === 8) return rows.map(row => { const copy = { ...(row as Record<string, unknown>) }; delete copy.category; return copy; });
       return rows;
     })).toEqual(before);
     expect(after[2].every(row => (row as { cancelled_at: unknown; cancelled_by: unknown }).cancelled_at === null && (row as { cancelled_at: unknown; cancelled_by: unknown }).cancelled_by === null)).toBe(true);
+    expect(after[6].every(row => (row as { recurrence: unknown; span_end_date: unknown }).recurrence === 'none' && (row as { recurrence: unknown; span_end_date: unknown }).span_end_date === null)).toBe(true);
     expect(after[8].every(row => (row as { category: unknown }).category === '')).toBe(true);
     expect(db.prepare("SELECT name FROM sqlite_master WHERE name = 'expense'").get()).toEqual({ name: 'expense' });
     expect(db.pragma('foreign_key_check')).toEqual([]);
