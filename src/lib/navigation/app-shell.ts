@@ -6,6 +6,7 @@ export type AppShellRoute =
   | '/lists'
   | '/meals'
   | '/groceries'
+  | '/pinboard'
   | '/expenses'
   | '/chores/week'
   | '/display'
@@ -30,7 +31,8 @@ export function appShellNavItems(role: AppShellRole): AppShellNavItem[] {
     { href: '/calendar', label: 'Family calendar' },
     { href: '/lists', label: 'Family lists' },
     { href: '/meals', label: 'Meals' },
-    { href: '/groceries', label: 'Groceries' }
+    { href: '/groceries', label: 'Groceries' },
+    { href: '/pinboard', label: 'Pinboard' }
   ];
   if (role === 'parent') {
     return [

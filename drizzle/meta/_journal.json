@@ -38,6 +38,7 @@
     { "idx": 33, "version": "6", "when": 1796086800000, "tag": "0033_calendar_recurrence", "breakpoints": true },
     { "idx": 34, "version": "6", "when": 1796173200000, "tag": "0034_calendar_feeds", "breakpoints": true },
     { "idx": 35, "version": "6", "when": 1796259600000, "tag": "0035_recipe_box_and_meal_types", "breakpoints": true },
-    { "idx": 36, "version": "6", "when": 1796346000000, "tag": "0036_notifications", "breakpoints": true }
+    { "idx": 36, "version": "6", "when": 1796346000000, "tag": "0036_notifications", "breakpoints": true },
+    { "idx": 37, "version": "6", "when": 1796432400000, "tag": "0037_pinboard", "breakpoints": true }
   ]
 }

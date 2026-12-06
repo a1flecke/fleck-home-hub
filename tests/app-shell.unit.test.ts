@@ -46,6 +46,7 @@ describe('appShell navigation helpers', () => {
       'Family lists',
       'Meals',
       'Groceries',
+      'Pinboard',
       'Expenses',
       'Chore week',
       'Family display',
@@ -57,6 +58,7 @@ describe('appShell navigation helpers', () => {
       'Family lists',
       'Meals',
       'Groceries',
+      'Pinboard',
       'Settings'
     ]);
     expect(kidItems).not.toContain('Expenses');
