@@ -11,6 +11,7 @@
     message?: string;
     paydayError?: { anchor: string; cadence: string };
     timezoneError?: string;
+    passwordError?: boolean;
   };
 
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
@@ -108,6 +109,30 @@
       <a href={resolve('/settings/sessions')} class="font-semibold text-teal-800 underline">Signed-in devices</a>
     </p>
     <p class="mt-1 text-sm text-stone-700">Review active sessions for your account and sign out other devices.</p>
+    {#if data.role === 'parent'}
+      <Disclosure class="mt-5 rounded-xl border border-stone-200 p-4" expanded={Boolean(form?.passwordError)}>
+        <summary class="cursor-pointer font-bold">Change password</summary>
+        <form method="POST" action="?/changePassword" class="mt-3 grid gap-3">
+          <label>Current password
+            <input name="currentPassword" type="password" autocomplete="current-password" required class="mt-1 block w-full rounded-lg border p-3" />
+          </label>
+          <label>New password (at least 8 characters)
+            <input name="newPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required class="mt-1 block w-full rounded-lg border p-3" />
+          </label>
+          <label>Confirm new password
+            <input name="confirmPassword" type="password" autocomplete="new-password" minlength="8" maxlength="128" required class="mt-1 block w-full rounded-lg border p-3" />
+          </label>
+          <label class="flex items-center gap-3">
+            <input name="revokeOtherSessions" type="checkbox" class="h-5 w-5" />
+            Sign out other devices after updating password
+          </label>
+          <div>
+            <button class="rounded-xl border border-teal-700 px-4 py-3 font-semibold text-teal-800">Update password</button>
+          </div>
+        </form>
+        <p class="mt-3 text-xs text-stone-600">If a parent forgets their password, another parent can invite a replacement account from Household access, or the household host administrator can restore access on the host machine.</p>
+      </Disclosure>
+    {/if}
     <form method="POST" action={resolve('/sign-out')} class="mt-5">
       <button class="rounded-xl border border-teal-700 px-4 py-3 font-semibold text-teal-800">Sign out</button>
     </form>
