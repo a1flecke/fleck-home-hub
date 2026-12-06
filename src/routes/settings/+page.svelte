@@ -58,6 +58,10 @@
           <a href={resolve(`/display/settings?${householdQuery}`)} class="font-semibold text-teal-800 underline">Choose what to share</a>
           <p class="mt-1 text-sm text-stone-700">Pick which events and chores appear on paired displays.</p>
         </li>
+        <li class="py-3">
+          <a href={resolve('/calendar/feeds')} class="font-semibold text-teal-800 underline">Calendar feeds &amp; sync</a>
+          <p class="mt-1 text-sm text-stone-700">Create revocable iCal subscription links and sync external .ics calendars.</p>
+        </li>
       </ul>
     </Card>
 

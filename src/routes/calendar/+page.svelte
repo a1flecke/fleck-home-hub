@@ -47,7 +47,10 @@
     <a href={resolve(calendarHref(previousDate, data.view))} rel="prev" aria-label={`Previous ${data.view}`} class="rounded-xl border border-teal-700 px-4 py-3">Previous</a>
     <a href={resolve(calendarHref(data.today, data.view))} class="rounded-xl border border-teal-700 px-4 py-3">Today</a>
     <a href={resolve(calendarHref(nextDate, data.view))} rel="next" aria-label={`Next ${data.view}`} class="rounded-xl border border-teal-700 px-4 py-3">Next</a>
-    {#if data.role === 'parent'}<a href={resolve(`/calendar/import?date=${encodeURIComponent(data.date)}&view=${data.view}`)} class="rounded-xl border border-teal-700 px-4 py-3 font-semibold text-teal-800">Import calendar (.ics)</a>{/if}
+    {#if data.role === 'parent'}
+      <a href={resolve(`/calendar/import?date=${encodeURIComponent(data.date)}&view=${data.view}`)} class="rounded-xl border border-teal-700 px-4 py-3 font-semibold text-teal-800">Import calendar (.ics)</a>
+      <a href={resolve('/calendar/feeds')} class="rounded-xl border border-teal-700 px-4 py-3 font-semibold text-teal-800">Feeds &amp; sync</a>
+    {/if}
   </nav>
   <h2 class="mt-4 text-xl font-bold">{data.heading}</h2>
   <form method="GET" class="mt-6 flex flex-wrap items-end gap-3">
