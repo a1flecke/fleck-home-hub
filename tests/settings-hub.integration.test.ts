@@ -65,11 +65,11 @@ describe('AppShell layout loader and unified Settings hub (#171)', () => {
 
       useSession(db, { id: 'parent', name: 'Parent One' });
       expect(await (loadLayout as (e: { request: Request }) => Promise<unknown>)({ request: new Request(`${origin}/dashboard`) }))
-        .toEqual({ shell: { role: 'parent', name: 'Parent One', householdId: 'home' } });
+        .toEqual({ shell: { role: 'parent', name: 'Parent One', householdId: 'home', attentionCount: 0 } });
 
       useSession(db, { id: 'kid', name: 'Kid One' });
       expect(await (loadLayout as (e: { request: Request }) => Promise<unknown>)({ request: new Request(`${origin}/dashboard`) }))
-        .toEqual({ shell: { role: 'kid', name: 'Kid One', householdId: 'home' } });
+        .toEqual({ shell: { role: 'kid', name: 'Kid One', householdId: 'home', attentionCount: 0 } });
     } finally { db.close(); }
   });
 
