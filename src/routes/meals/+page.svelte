@@ -6,6 +6,7 @@
   import IngredientReview from './IngredientReview.svelte';
   import { ingredientLines } from '../../lib/grocery/domain';
   import type { IngredientReview as IngredientReviewData } from '../../lib/grocery/handoff';
+  import { mealTypeLabels } from '../../lib/meals/meal-types';
   import RecipeCredit from '../../lib/meals/RecipeCredit.svelte';
   import RecipeDetails from '../../lib/meals/RecipeDetails.svelte';
   import type { RecipeDetails as RecipeDetailsType } from '../../lib/meals/recipe-details';
@@ -33,7 +34,15 @@
   {#if form?.message && !form?.ingredientReview}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">{form.message}</p>{/if}
   {#if form?.ingredientReview}<IngredientReview review={form.ingredientReview} date={data.date} message={form.message} />{/if}
   {#if data.role === 'parent'}
-    <p class="mt-4 flex flex-wrap gap-2"><a href={resolve('/meals/again')} class="rounded-xl border border-teal-700 px-4 py-3 inline-block text-teal-700">Plan it again from a recent meal</a><a href={resolve(`/meals/shop?week=${data.weekStart}`)} class="rounded-xl border border-teal-700 px-4 py-3 inline-block text-teal-700">Shop the week</a></p>
+    <p class="mt-4 flex flex-wrap gap-2">
+      <a href={resolve('/meals/recipes')} class="rounded-xl border border-teal-700 px-4 py-3 inline-block font-semibold text-teal-800">Recipe Box</a>
+      <a href={resolve('/meals/again')} class="rounded-xl border border-teal-700 px-4 py-3 inline-block text-teal-700">Plan it again from a recent meal</a>
+      <a href={resolve(`/meals/shop?week=${data.weekStart}`)} class="rounded-xl border border-teal-700 px-4 py-3 inline-block text-teal-700">Shop the week</a>
+    </p>
+  {:else}
+    <p class="mt-4"><a href={resolve('/meals/recipes')} class="rounded-xl border border-teal-700 px-4 py-3 inline-block font-semibold text-teal-800">Recipe Box</a></p>
+  {/if}
+  {#if data.role === 'parent'}
     <div id="add-meal">
       <Disclosure class="mt-6 rounded-2xl bg-white p-5 shadow-sm" expanded={data.plan || !!newMeal}><summary class="cursor-pointer text-xl font-bold">Add a meal</summary><MealForm label="Add meal" viewDate={data.date} initial={newMeal ?? { date: data.date, submissionKey: data.submissionKey }} /></Disclosure>
     </div>
@@ -67,7 +76,10 @@
         {#each day.meals as meal (meal.id)}
           {@const attribution = recipeAttribution(meal.source, meal.recipeUrl)}
           <article class="mt-4 rounded-2xl border border-slate-200 p-4">
-            <h3 class="text-xl font-bold">{meal.title}</h3>
+            <div class="flex flex-wrap items-center gap-2">
+              <h3 class="text-xl font-bold">{meal.title}</h3>
+              <span class="rounded-full bg-amber-50 px-2.5 py-0.5 text-xs font-semibold text-amber-900">{mealTypeLabels[meal.mealType]}</span>
+            </div>
             {#if meal.time}<p>{meal.time}</p>{/if}
             {#if meal.servings}<p>Serves {meal.servings}</p>{/if}
             <RecipeCredit source={meal.source} recipeUrl={meal.recipeUrl} />
@@ -78,6 +90,10 @@
             {/if}
             {#if meal.notes}<p class="mt-3">{meal.notes}</p>{/if}
             {#if data.role === 'parent'}
+              <form method="POST" action={`?/saveToRecipes&date=${encodeURIComponent(day.date)}`} class="mt-3">
+                <input type="hidden" name="id" value={meal.id} />
+                <button class="rounded-xl border border-teal-700 px-3.5 py-2 text-sm font-semibold text-teal-800">Save to Recipe Box</button>
+              </form>
               <Disclosure class="mt-4" expanded={form?.mealError?.id === meal.id}><summary class="cursor-pointer font-bold">Edit meal</summary><MealForm label={`Edit ${meal.title}`} viewDate={day.date} initial={form?.mealError?.id === meal.id ? form.mealError : meal} /></Disclosure>
               <Disclosure class="mt-4" expanded={form?.moveError?.id === meal.id}><summary class="cursor-pointer font-bold">Move meal</summary>
                 <form method="POST" action={`?/move&date=${encodeURIComponent(day.date)}`} aria-label={`Move ${meal.title}`} class="mt-3 grid gap-3">

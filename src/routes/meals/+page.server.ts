@@ -3,9 +3,11 @@ import { randomUUID } from 'node:crypto';
 import type { Actions, PageServerLoad } from './$types';
 import { localDate, occurrenceDates } from '../../lib/chores/recurrence';
 import { mealDayLabel, mealWeekLabel, shiftWeek, weekDates, weekStart } from '../../lib/meals/week';
+import { normalizeMealType } from '../../lib/meals/meal-types';
 import { parseRecipeDetailsJson, type RecipeDetails } from '../../lib/meals/recipe-details';
 import { parseRecipeLink } from '../../lib/meals/recipe-link';
 import { createMeal, listMealWeek, moveMeal, removeMeal, updateMeal, type MealInput } from '../../lib/server/meals';
+import { saveMealToRecipeBox } from '../../lib/server/recipe-box';
 import { confirmMealIngredients, IngredientConflictError, IngredientValidationError, reviewMealIngredients, StaleIngredientSelectionError } from '../../lib/server/groceries';
 import { ingredientActions, type IngredientAction, type IngredientDecision, type IngredientReviewOverrides } from '../../lib/grocery/handoff';
 import { mealAccess } from '../../lib/server/meal-access';
@@ -13,10 +15,10 @@ import { previewRecipe } from '../../lib/server/recipe-preview';
 
 const principal = mealAccess;
 
-type DraftInput = { id: string; title: string; date: string; time: string; servings: string; ingredients: string; notes: string; source: string; recipeUrl: string; submissionKey: string; suggestedTitle: string; mode: string; shared: boolean; recipeDetails: RecipeDetails | null };
+type DraftInput = { id: string; title: string; date: string; mealType: string; time: string; servings: string; ingredients: string; notes: string; source: string; recipeUrl: string; submissionKey: string; suggestedTitle: string; mode: string; shared: boolean; recipeDetails: RecipeDetails | null };
 
 function draftFrom(raw: DraftInput, recipeDetails: RecipeDetails | null) {
-  return { recipeUrl: raw.recipeUrl, title: raw.title, date: raw.date, time: raw.time, servings: raw.servings, ingredients: raw.ingredients, notes: raw.notes, source: raw.source, shared: raw.shared, submissionKey: raw.submissionKey || randomUUID(), suggestedTitle: raw.suggestedTitle, mode: 'recipeLink', recipeDetails };
+  return { recipeUrl: raw.recipeUrl, title: raw.title, date: raw.date, mealType: raw.mealType, time: raw.time, servings: raw.servings, ingredients: raw.ingredients, notes: raw.notes, source: raw.source, shared: raw.shared, submissionKey: raw.submissionKey || randomUUID(), suggestedTitle: raw.suggestedTitle, mode: 'recipeLink', recipeDetails };
 }
 
 export const load: PageServerLoad = async ({ request, url }) => {
@@ -65,7 +67,7 @@ export const actions = {
     const { db, actor, householdId, origin, role } = await principal(request);
     if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });
     const form = await request.formData();
-    const raw: DraftInput = { id: String(form.get('id') ?? ''), title: String(form.get('title') ?? ''), date: String(form.get('date') ?? ''), time: String(form.get('time') ?? ''), servings: String(form.get('servings') ?? ''), ingredients: String(form.get('ingredients') ?? ''), notes: String(form.get('notes') ?? ''), source: String(form.get('source') ?? ''), recipeUrl: String(form.get('recipeUrl') ?? ''), submissionKey: String(form.get('submissionKey') ?? ''), suggestedTitle: String(form.get('suggestedTitle') ?? ''), mode: String(form.get('mode') ?? ''), shared: form.has('shared'), recipeDetails: parseRecipeDetailsJson(String(form.get('recipeDetails') ?? '')) };
+    const raw: DraftInput = { id: String(form.get('id') ?? ''), title: String(form.get('title') ?? ''), date: String(form.get('date') ?? ''), mealType: String(form.get('mealType') ?? 'dinner'), time: String(form.get('time') ?? ''), servings: String(form.get('servings') ?? ''), ingredients: String(form.get('ingredients') ?? ''), notes: String(form.get('notes') ?? ''), source: String(form.get('source') ?? ''), recipeUrl: String(form.get('recipeUrl') ?? ''), submissionKey: String(form.get('submissionKey') ?? ''), suggestedTitle: String(form.get('suggestedTitle') ?? ''), mode: String(form.get('mode') ?? ''), shared: form.has('shared'), recipeDetails: parseRecipeDetailsJson(String(form.get('recipeDetails') ?? '')) };
     if (String(form.get('intent') ?? 'save') === 'preview') {
       const link = parseRecipeLink(raw.recipeUrl);
       const existing = link && link.provider?.id === 'emeals' && raw.recipeDetails?.sourceUrl === link.url ? raw.recipeDetails : null;
@@ -78,10 +80,24 @@ export const actions = {
       const nextSuggested = useProviderTitle && providerTitle ? providerTitle : raw.suggestedTitle;
       return { message: 'Recipe details loaded from eMeals. Review and save when ready.', recipeDraft: { ...draftFrom({ ...raw, title }, preview.details), suggestedTitle: nextSuggested } };
     }
-    const input: MealInput = { ...raw, servings: raw.servings ? Number(raw.servings) : undefined };
-    try { if (raw.id) updateMeal(db, actor, householdId, raw.id, input); else createMeal(db, actor, householdId, input); }
+    try {
+      const input: MealInput = { ...raw, mealType: normalizeMealType(raw.mealType), servings: raw.servings ? Number(raw.servings) : undefined };
+      if (raw.id) updateMeal(db, actor, householdId, raw.id, input); else createMeal(db, actor, householdId, input);
+    }
     catch { return fail(400, { message: 'Unable to save meal. Check its details and use an HTTPS recipe link.', mealError: raw }); }
     redirect(303, `/meals?date=${encodeURIComponent(raw.date)}`);
+  },
+  saveToRecipes: async ({ request }) => {
+    const { db, actor, householdId, origin, role } = await principal(request);
+    if (request.headers.get('origin') !== origin || role !== 'parent') return fail(403, { message: 'Request not authorized.' });
+    const form = await request.formData();
+    const id = String(form.get('id') ?? '');
+    try {
+      saveMealToRecipeBox(db, actor, householdId, id);
+      return { message: 'Saved to Recipe Box.' };
+    } catch {
+      return fail(400, { message: 'Unable to save this meal to Recipe Box.' });
+    }
   },
   move: async ({ request }) => {
     const { db, actor, householdId, origin, role } = await principal(request);
