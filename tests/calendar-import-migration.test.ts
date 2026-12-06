@@ -58,7 +58,13 @@ it('adds calendar import tables to the latest journal prefix without changing ho
     migrate(drizzle(db), { migrationsFolder: 'drizzle' });
     migrate(drizzle(db), { migrationsFolder: 'drizzle' });
 
-    expect(rows()).toEqual(before);
+    const after = rows();
+    expect(after.map((tableRows, index) => (
+      index === 5
+        ? tableRows.map(row => { const copy = { ...(row as Record<string, unknown>) }; delete copy.recurrence; delete copy.span_end_date; return copy; })
+        : tableRows
+    ))).toEqual(before);
+    expect(after[5].every(row => (row as { recurrence: unknown; span_end_date: unknown }).recurrence === 'none' && (row as { span_end_date: unknown }).span_end_date === null)).toBe(true);
     expect(importTables()).toEqual(['calendar_import_batch', 'calendar_import_item']);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
