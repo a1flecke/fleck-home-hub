@@ -79,6 +79,7 @@ test('parent reviews grouped submissions, validates rework, and verifies once', 
   expect(await duplicate.json()).toMatchObject({ type: 'failure', status: 409 });
 
   const rework = page.getByRole('article', { name: 'Review Verification kid 14' });
+  await rework.getByText('Return for rework…', { exact: true }).click();
   const reason = rework.getByLabel(/Reason for returning work/);
   await reason.fill('   ');
   await rework.getByRole('button', { name: 'Return for rework' }).click();
@@ -129,6 +130,7 @@ test('verification queue works without JavaScript and keeps the child filter', a
     await native.goto(siblingLink!);
     await expect(native.getByText('Showing 10 of 10 submissions for this child.')).toBeVisible();
     const article = native.getByRole('article', { name: 'Review Verification sibling 10' });
+    await article.getByText('Return for rework…', { exact: true }).click();
     const reason = article.getByLabel(/Reason for returning work/);
     await reason.fill('   ');
     await article.getByRole('button', { name: 'Return for rework' }).click();
@@ -161,6 +163,7 @@ test('rework reason survives delayed hydration and appears in submitted data', a
     await delayed.goto(siblingLink!, { waitUntil: 'commit' });
     await requested;
     const article = delayed.getByRole('article', { name: 'Review Verification sibling 09' });
+    await article.getByText('Return for rework…', { exact: true }).click();
     const reason = article.getByLabel(/Reason for returning work/);
     await reason.fill('Dirty reason typed before hydration');
     release();
