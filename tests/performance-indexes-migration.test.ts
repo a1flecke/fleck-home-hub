@@ -83,7 +83,13 @@ it('adds missing hot-path indexes without altering existing household data', () 
 
     const afterIndexes = existingIndexNames();
     for (const name of expectedIndexes) expect(afterIndexes.has(name)).toBe(true);
-    expect(snapshot()).toEqual(before);
+    const after = snapshot();
+    expect(after.map((rows, index) => (
+      index === 0
+        ? rows.map(row => { const copy = { ...(row as Record<string, unknown>) }; delete copy.meal_type; return copy; })
+        : rows
+    ))).toEqual(before);
+    expect(after[0].every(row => (row as { meal_type: unknown }).meal_type === 'dinner')).toBe(true);
     expect(db.pragma('foreign_key_check')).toEqual([]);
     expect(db.pragma('integrity_check', { simple: true })).toBe('ok');
   } finally {

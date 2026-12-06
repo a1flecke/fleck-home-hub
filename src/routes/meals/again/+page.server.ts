@@ -12,6 +12,7 @@ function draftFrom(source: MealCopySource, date: string, submissionKey: string):
   return {
     title: source.title,
     date,
+    mealType: source.mealType,
     time: source.time ?? '',
     servings: source.servings,
     ingredients: source.ingredients,
