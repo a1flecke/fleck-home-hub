@@ -3,6 +3,8 @@
   import RecipeCredit from '../../../lib/meals/RecipeCredit.svelte';
   import RecipeDetails from '../../../lib/meals/RecipeDetails.svelte';
   import type { RecipeDetails as RecipeDetailsType } from '../../../lib/meals/recipe-details';
+  import SegmentedNav from '../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../lib/ui/styles';
   import type { PageData } from './$types';
 
   type Draft = { title: string; date: string; time: string; servings: number | null; ingredients: string; source: string | null; recipeUrl: string | null; recipeDetails: RecipeDetailsType | null; shared: boolean; submissionKey?: string };
@@ -27,7 +29,12 @@
 </script>
 <svelte:head><title>Plan it again · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-3xl px-5 py-8">
-  <a href={resolve(`/meals?date=${data.today}`)} class="text-teal-700">Back to the meal planner</a>
+  <SegmentedNav ariaLabel="Meals navigation">
+    <a href={resolve('/meals')} class={segmentedTabClasses(false)}>Weekly plan</a>
+    <a href={resolve('/meals/recipes')} class={segmentedTabClasses(false)}>Recipe Box</a>
+    <a href={resolve('/meals/again')} aria-current="page" class={segmentedTabClasses(true)}>Plan it again from a recent meal</a>
+    <a href={resolve('/meals/shop')} class={segmentedTabClasses(false)}>Shop the week</a>
+  </SegmentedNav>
   <h1 class="mt-5 text-3xl font-bold">Plan it again</h1>
   <p class="mt-2">Repeat a dinner the family already enjoyed. You can check and adjust it before anything is saved.</p>
 

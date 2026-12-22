@@ -4,6 +4,9 @@
   import InboxForm from './InboxForm.svelte';
   import Disclosure from './Disclosure.svelte';
   import EventCard from './EventCard.svelte';
+  import PageHeader from '../../lib/ui/PageHeader.svelte';
+  import SegmentedNav from '../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../lib/ui/styles';
   import { shiftDate, viewHeading } from '../../lib/calendar/navigation';
   import { groupByDate, memberColorMap, monthGrid, monthPreviewLimit } from '../../lib/calendar/presentation';
   import type { PageData } from './$types';
@@ -39,18 +42,24 @@
 </script>
 <svelte:head><title>Family calendar · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-4xl px-5 py-8">
-  <a href={resolve('/dashboard')} class="text-teal-700">Back to My Day</a>
-  <h1 class="mt-6 text-3xl font-bold">Family calendar</h1>
-  <p class="mt-2">Times are shown in {data.timezone}.</p>
+  {#if data.role === 'parent'}
+    <PageHeader title="Family calendar" description={`Times are shown in ${data.timezone}.`}>
+      {#snippet subnav()}
+        <SegmentedNav ariaLabel="Calendar sections">
+          <a href={resolve(calendarHref(data.date, data.view))} aria-current="page" class={segmentedTabClasses(true)}>Family calendar</a>
+          <a href={resolve(`/calendar/import?date=${encodeURIComponent(data.date)}&view=${data.view}`)} class={segmentedTabClasses(false)}>Import calendar (.ics)</a>
+          <a href={resolve('/calendar/feeds')} class={segmentedTabClasses(false)}>Feeds &amp; sync</a>
+        </SegmentedNav>
+      {/snippet}
+    </PageHeader>
+  {:else}
+    <PageHeader title="Family calendar" description={`Times are shown in ${data.timezone}.`} />
+  {/if}
   {#if form?.message}<p role="alert" class="mt-4 rounded-xl bg-rose-50 p-4">{form.message}</p>{:else if data.notice && Object.hasOwn(notices, data.notice)}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">{notices[data.notice]}{#if data.notice === 'event-saved' && data.savedElsewhere} It is not in this view. <a href={resolve(calendarHref(data.savedElsewhere, data.view))} class="font-semibold underline">Go to {viewHeading(data.savedElsewhere, 'day')}</a>{/if}</p>{:else if data.importSummary}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">Imported {data.importSummary.added} {data.importSummary.added === 1 ? 'event' : 'events'}{data.importSummary.skipped ? ` (${data.importSummary.skipped} skipped)` : ''}.</p>{/if}
   <nav aria-label="Calendar navigation" class="mt-6 flex flex-wrap items-center gap-2">
     <a href={resolve(calendarHref(previousDate, data.view))} rel="prev" aria-label={`Previous ${data.view}`} class="rounded-xl border border-teal-700 px-4 py-3">Previous</a>
     <a href={resolve(calendarHref(data.today, data.view))} class="rounded-xl border border-teal-700 px-4 py-3">Today</a>
     <a href={resolve(calendarHref(nextDate, data.view))} rel="next" aria-label={`Next ${data.view}`} class="rounded-xl border border-teal-700 px-4 py-3">Next</a>
-    {#if data.role === 'parent'}
-      <a href={resolve(`/calendar/import?date=${encodeURIComponent(data.date)}&view=${data.view}`)} class="rounded-xl border border-teal-700 px-4 py-3 font-semibold text-teal-800">Import calendar (.ics)</a>
-      <a href={resolve('/calendar/feeds')} class="rounded-xl border border-teal-700 px-4 py-3 font-semibold text-teal-800">Feeds &amp; sync</a>
-    {/if}
   </nav>
   <h2 class="mt-4 text-xl font-bold">{data.heading}</h2>
   <form method="GET" class="mt-6 flex flex-wrap items-end gap-3">

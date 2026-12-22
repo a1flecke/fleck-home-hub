@@ -3,6 +3,8 @@
   import { familyIngredientKey, providerIngredientKey } from '../../../lib/grocery/handoff';
   import type { WeekIngredientReview as WeekReview } from '../../../lib/grocery/week';
   import WeekIngredientReview from './WeekIngredientReview.svelte';
+  import SegmentedNav from '../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../lib/ui/styles';
   import type { PageData } from './$types';
 
   type Form = { message?: string; review?: WeekReview; confirmationKey?: string; selections?: string[]; weekStart?: string };
@@ -12,7 +14,12 @@
 </script>
 <svelte:head><title>Shop the week · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-3xl px-5 py-8">
-  <a href={resolve(`/meals?week=${weekStart}`)} class="text-teal-700">Back to the meal planner</a>
+  <SegmentedNav ariaLabel="Meals navigation">
+    <a href={resolve('/meals')} class={segmentedTabClasses(false)}>Weekly plan</a>
+    <a href={resolve('/meals/recipes')} class={segmentedTabClasses(false)}>Recipe Box</a>
+    <a href={resolve('/meals/again')} class={segmentedTabClasses(false)}>Plan it again from a recent meal</a>
+    <a href={resolve('/meals/shop')} aria-current="page" class={segmentedTabClasses(true)}>Shop the week</a>
+  </SegmentedNav>
   <h1 class="mt-5 text-3xl font-bold">Shop the week</h1>
   <p class="mt-2">Choose ingredients from several planned dinners, then review every line before anything is added to the grocery list.</p>
   <nav aria-label="Shopping week" class="mt-4 flex flex-wrap items-center gap-2 text-teal-700">

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
+  import SegmentedNav from '../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../lib/ui/styles';
   import type { ActionData, PageData } from './$types';
   let { data, form }: { data: PageData; form: ActionData } = $props();
   const displayDate = (date: string) => new Intl.DateTimeFormat('en-US', { month: 'long', day: 'numeric', year: 'numeric', timeZone: 'UTC' }).format(new Date(date + 'T00:00:00Z'));
@@ -7,8 +9,14 @@
 
 <svelte:head><title>Chore recovery · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-4xl px-4 py-7 text-stone-900 sm:px-6">
-  <a href={resolve('/dashboard')} class="inline-block py-2 text-teal-800 underline">Back to My Day</a>
-  <h1 class="mt-3 text-3xl font-bold">Review missed dates</h1>
+  <SegmentedNav ariaLabel="Chore management">
+    <a href={resolve('/chores/week')} class={segmentedTabClasses(false)}>Chore week</a>
+    <a href={resolve('/verify')} class={segmentedTabClasses(false)}>Review chores</a>
+    <a href={resolve('/chores/history?scope=verified')} class={segmentedTabClasses(false)}>Chore history</a>
+    <a href={resolve('/chores/series')} class={segmentedTabClasses(false)}>Recurring schedules</a>
+    <a href={resolve('/chores/recovery')} class={segmentedTabClasses(true)} aria-current="page">Missed dates</a>
+  </SegmentedNav>
+  <h1 class="mt-6 text-3xl font-bold">Review missed dates</h1>
   <p class="mt-3">These dates have no recorded chore or skip. A missing date does not mean work was missed. Leave any date for later, skip it, or create one late chore.</p>
   <p class="mt-2">Past pause, assignment, and reward history may be incomplete. Confirm the child and amount before creating a chore. Only parent verification of submitted work creates earnings.</p>
   {#if form?.message}<p role="alert" class="mt-4 rounded-xl bg-rose-50 p-4">{form.message}</p>{/if}

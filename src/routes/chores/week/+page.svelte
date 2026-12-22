@@ -2,6 +2,8 @@
   import { resolve } from '$app/paths';
   import { addCalendarDays } from '../../../lib/calendar/dates';
   import { formatShortDate } from '../../../lib/dates/format';
+  import SegmentedNav from '../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../lib/ui/styles';
   import Disclosure from '../../calendar/Disclosure.svelte';
   import ChoreDescriptionField from './ChoreDescriptionField.svelte';
   import type { PageData } from './$types';
@@ -62,12 +64,13 @@
 </script>
 <svelte:head><title>Chore week · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-4xl px-5 py-8">
-  <a href={resolve('/dashboard')} class="text-teal-700">Back to My Day</a>
-  <nav aria-label="Chore management" class="mt-3 flex flex-wrap gap-x-4 gap-y-2">
-    <a href={resolve('/verify')} class="text-teal-700">Review chores</a>
-    <a href={resolve('/chores/history?scope=verified')} class="text-teal-700">Chore history</a>
-    <a href={resolve('/chores/series')} class="text-teal-700">Recurring schedules</a>
-  </nav>
+  <SegmentedNav ariaLabel="Chore management">
+    <a href={resolve('/chores/week')} class={segmentedTabClasses(true)} aria-current="page">Chore week</a>
+    <a href={resolve('/verify')} class={segmentedTabClasses(false)}>Review chores</a>
+    <a href={resolve('/chores/history?scope=verified')} class={segmentedTabClasses(false)}>Chore history</a>
+    <a href={resolve('/chores/series')} class={segmentedTabClasses(false)}>Recurring schedules</a>
+    <a href={resolve('/chores/recovery')} class={segmentedTabClasses(false)}>Missed dates</a>
+  </SegmentedNav>
   <h1 class="mt-6 text-3xl font-bold">Chore week</h1>
   <p class="mt-2">See every child’s chores for one week, then add a one-time chore where it belongs.</p>
 

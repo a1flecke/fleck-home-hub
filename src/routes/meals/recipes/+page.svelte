@@ -4,6 +4,8 @@
   import Card from '../../../lib/ui/Card.svelte';
   import Notice from '../../../lib/ui/Notice.svelte';
   import PageHeader from '../../../lib/ui/PageHeader.svelte';
+  import SegmentedNav from '../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../lib/ui/styles';
   import RecipeCredit from '../../../lib/meals/RecipeCredit.svelte';
   import { mealTypeLabels, mealTypes } from '../../../lib/meals/meal-types';
   import type { PageData } from './$types';
@@ -52,7 +54,14 @@
 <svelte:head><title>Recipe Box · Fleck Home Hub</title></svelte:head>
 
 <main class="mx-auto max-w-4xl px-5 py-8 text-stone-900">
-  <a href={resolve('/meals')} class="font-semibold text-teal-800 underline">Back to Meals</a>
+  <SegmentedNav ariaLabel="Meals navigation" class="mb-5">
+    <a href={resolve('/meals')} class={segmentedTabClasses(false)}>Weekly plan</a>
+    <a href={resolve('/meals/recipes')} aria-current="page" class={segmentedTabClasses(true)}>Recipe Box</a>
+    {#if data.role === 'parent'}
+      <a href={resolve('/meals/again')} class={segmentedTabClasses(false)}>Plan it again from a recent meal</a>
+      <a href={resolve('/meals/shop')} class={segmentedTabClasses(false)}>Shop the week</a>
+    {/if}
+  </SegmentedNav>
 
   <PageHeader
     title="Recipe Box"

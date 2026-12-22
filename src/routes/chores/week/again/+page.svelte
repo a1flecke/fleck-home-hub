@@ -1,6 +1,8 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { onMount } from 'svelte';
+  import SegmentedNav from '../../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../../lib/ui/styles';
   import ChildAssigneeChoice from './ChildAssigneeChoice.svelte';
   import ReuseDescriptionField from './ReuseDescriptionField.svelte';
   import type { PageData } from './$types';
@@ -49,8 +51,15 @@
 </script>
 <svelte:head><title>Assign a chore again · Fleck Home Hub</title></svelte:head>
 <main data-hydrated={hydrated} class="mx-auto max-w-4xl px-5 py-8">
-  <a href={resolve(`/chores/week?week=${data.focusDate}`)} class="text-teal-700">Back to the chore week</a>
-  <h1 class="mt-6 text-3xl font-bold">Assign a chore again</h1>
+  <SegmentedNav ariaLabel="Chore management">
+    <a href={resolve(`/chores/week?week=${encodeURIComponent(data.focusDate)}`)} class={segmentedTabClasses(false)}>Chore week</a>
+    <a href={resolve('/verify')} class={segmentedTabClasses(false)}>Review chores</a>
+    <a href={resolve('/chores/history?scope=verified')} class={segmentedTabClasses(false)}>Chore history</a>
+    <a href={resolve('/chores/series')} class={segmentedTabClasses(false)}>Recurring schedules</a>
+    <a href={resolve('/chores/recovery')} class={segmentedTabClasses(false)}>Missed dates</a>
+  </SegmentedNav>
+  <a href={resolve(`/chores/week?week=${encodeURIComponent(data.focusDate)}`)} class="mt-4 inline-block text-sm font-medium text-teal-700 hover:underline">← Back to the chore week</a>
+  <h1 class="mt-3 text-3xl font-bold">Assign a chore again</h1>
   <p class="mt-2">Reuse a real household chore, then create separate to-do assignments for one or several children.</p>
   {#if form?.message && !reusePreview}<p role="alert" class="mt-4 rounded-xl bg-rose-50 p-4">{form.message}</p>{/if}
 

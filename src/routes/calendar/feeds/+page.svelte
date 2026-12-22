@@ -3,6 +3,8 @@
   import Card from '../../../lib/ui/Card.svelte';
   import Notice from '../../../lib/ui/Notice.svelte';
   import PageHeader from '../../../lib/ui/PageHeader.svelte';
+  import SegmentedNav from '../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../lib/ui/styles';
   import type { PageData } from './$types';
 
   type FormResult = {
@@ -21,12 +23,18 @@
 <svelte:head><title>Calendar feeds &amp; sync · Fleck Home Hub</title></svelte:head>
 
 <main class="mx-auto max-w-3xl px-5 py-8 text-stone-900">
-  <a href={resolve('/calendar')} class="font-semibold text-teal-800 underline">Back to Family calendar</a>
-
   <PageHeader
     title="Calendar feeds &amp; sync"
     description="Subscribe to your household calendar from Apple Calendar or Google Calendar, or sync external read-only .ics feeds."
-  />
+  >
+    {#snippet subnav()}
+      <SegmentedNav ariaLabel="Calendar sections">
+        <a href={resolve('/calendar')} class={segmentedTabClasses(false)}>Family calendar</a>
+        <a href={resolve('/calendar/import')} class={segmentedTabClasses(false)}>Import calendar (.ics)</a>
+        <a href={resolve('/calendar/feeds')} aria-current="page" class={segmentedTabClasses(true)}>Feeds &amp; sync</a>
+      </SegmentedNav>
+    {/snippet}
+  </PageHeader>
 
   {#if form?.message}
     <Notice tone={form.ok ? 'status' : 'alert'} class="mt-5">{form.message}</Notice>

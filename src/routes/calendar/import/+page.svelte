@@ -1,6 +1,9 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import ImportEventRow from './ImportEventRow.svelte';
+  import PageHeader from '../../../lib/ui/PageHeader.svelte';
+  import SegmentedNav from '../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../lib/ui/styles';
   import { MAX_ICS_EVENTS, type ImportReview } from '../../../lib/calendar/ics';
   import type { PageData } from './$types';
 
@@ -18,10 +21,19 @@
 </script>
 <svelte:head><title>Import calendar · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-4xl px-5 py-8">
-  <a href={resolve(`/calendar?date=${encodeURIComponent(data.date)}&view=${data.view}`)} class="text-teal-700 underline">Back to family calendar</a>
-  <h1 class="mt-5 text-3xl font-bold">Import calendar (.ics)</h1>
-  <p class="mt-2">Upload a calendar file or paste iCalendar text from a school, sports team, or email invite. Times are converted to {data.timezone}.</p>
-  <p class="mt-1 text-sm text-slate-700">Up to {MAX_ICS_EVENTS} events and 256 KB per import. Nothing is added until you review and confirm. Imported events are private by default and stay off the family display until you choose to share them.</p>
+  <PageHeader
+    title="Import calendar (.ics)"
+    description={`Upload a calendar file or paste iCalendar text from a school, sports team, or email invite. Times are converted to ${data.timezone}.`}
+  >
+    {#snippet subnav()}
+      <SegmentedNav ariaLabel="Calendar sections">
+        <a href={resolve(`/calendar?date=${encodeURIComponent(data.date)}&view=${data.view}`)} class={segmentedTabClasses(false)}>Family calendar</a>
+        <a href={resolve(`/calendar/import?date=${encodeURIComponent(data.date)}&view=${data.view}`)} aria-current="page" class={segmentedTabClasses(true)}>Import calendar (.ics)</a>
+        <a href={resolve('/calendar/feeds')} class={segmentedTabClasses(false)}>Feeds &amp; sync</a>
+      </SegmentedNav>
+    {/snippet}
+  </PageHeader>
+  <p class="mt-3 text-sm text-slate-700">Up to {MAX_ICS_EVENTS} events and 256 KB per import. Nothing is added until you review and confirm. Imported events are private by default and stay off the family display until you choose to share them.</p>
 
   {#if !form?.review}
     <form method="POST" action={action('review')} enctype="multipart/form-data" aria-label="Upload or paste an iCalendar file" class="mt-6 grid gap-4 rounded-2xl bg-white p-5 shadow-sm">

@@ -1,5 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
+  import SegmentedNav from '../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../lib/ui/styles';
   import type { PageData } from './$types';
   type FormResult = { message: string; reworkError?: { id: string; reason: string } };
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
@@ -13,8 +15,16 @@
 </script>
 <svelte:head><title>Chore history · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-4xl px-5 py-8">
-  <a href={resolve('/dashboard')} class="text-teal-700">Back to My Day</a>
-  <h1 class="mt-6 text-3xl font-bold">{data.role === 'parent' ? 'Family chore history' : 'My chore history'}</h1>
+  {#if data.role === 'parent'}
+    <SegmentedNav ariaLabel="Chore management" class="mb-6">
+      <a href={resolve('/chores/week')} class={segmentedTabClasses(false)}>Chore week</a>
+      <a href={resolve('/verify')} class={segmentedTabClasses(false)}>Review chores</a>
+      <a href={resolve('/chores/history?scope=verified')} class={segmentedTabClasses(true)} aria-current="page">Chore history</a>
+      <a href={resolve('/chores/series')} class={segmentedTabClasses(false)}>Recurring schedules</a>
+      <a href={resolve('/chores/recovery')} class={segmentedTabClasses(false)}>Missed dates</a>
+    </SegmentedNav>
+  {/if}
+  <h1 class="text-3xl font-bold">{data.role === 'parent' ? 'Family chore history' : 'My chore history'}</h1>
   <p class="mt-2">All dates for {data.role === 'parent' ? 'your household' : 'your chores'}, in a stable order. Older work stays reachable here.</p>
   {#if data.notice === 'verified'}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">Chore verified. Its reward is now part of the verified balance.</p>{/if}
   {#if data.notice === 'rework'}<p role="status" class="mt-4 rounded-xl bg-amber-50 p-4">Chore returned for rework. No reward was created.</p>{/if}

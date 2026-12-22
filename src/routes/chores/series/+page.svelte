@@ -1,5 +1,7 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
+  import SegmentedNav from '../../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../../lib/ui/styles';
   import Disclosure from '../../calendar/Disclosure.svelte';
   import ScheduleDayChoice from './ScheduleDayChoice.svelte';
   import SeriesDescriptionField from './SeriesDescriptionField.svelte';
@@ -55,9 +57,13 @@
 </script>
 <svelte:head><title>Recurring chores · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-4xl px-5 py-8">
-  <a href={resolve('/dashboard')} class="text-teal-700">Back to My Day</a>
-  <a href={resolve('/chores/recovery')} class="ml-4 text-teal-700">Review missed dates</a>
-  <a href={resolve('/chores/week')} class="ml-4 text-teal-700">Chore week</a>
+  <SegmentedNav ariaLabel="Chore management">
+    <a href={resolve('/chores/week')} class={segmentedTabClasses(false)}>Chore week</a>
+    <a href={resolve('/verify')} class={segmentedTabClasses(false)}>Review chores</a>
+    <a href={resolve('/chores/history?scope=verified')} class={segmentedTabClasses(false)}>Chore history</a>
+    <a href={resolve('/chores/series')} class={segmentedTabClasses(true)} aria-current="page">Recurring schedules</a>
+    <a href={resolve('/chores/recovery')} class={segmentedTabClasses(false)}>Review missed dates</a>
+  </SegmentedNav>
   <h1 class="mt-6 text-3xl font-bold">Recurring chores</h1>
   <p class="mt-2">Scheduled in {data.timezone}. A schedule change starts on the effective date you choose; today's, submitted, rework and completed chores keep their existing values.</p>
   {#if data.notice === 'revised'}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4 text-teal-900">Schedule updated. Old unstarted dates were removed and completed work is unchanged.</p>{/if}

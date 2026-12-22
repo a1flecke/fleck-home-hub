@@ -11,6 +11,8 @@
   import RecipeDetails from '../../lib/meals/RecipeDetails.svelte';
   import type { RecipeDetails as RecipeDetailsType } from '../../lib/meals/recipe-details';
   import { recipeAttribution } from '../../lib/meals/recipe-link';
+  import SegmentedNav from '../../lib/ui/SegmentedNav.svelte';
+  import { segmentedTabClasses } from '../../lib/ui/styles';
   import type { PageData } from './$types';
   type MealError = { id: string; title: string; date: string; time: string; servings: string; ingredients: string; notes: string; source: string; recipeUrl: string; recipeDetails?: RecipeDetailsType | null; suggestedTitle?: string; shared: boolean; submissionKey?: string; mode?: string };
   type RecipeDraft = { recipeUrl: string; title: string; date: string; time?: string; servings?: string; ingredients?: string; notes?: string; source?: string; recipeDetails?: RecipeDetailsType | null; suggestedTitle?: string; shared?: boolean; submissionKey: string; mode: string };
@@ -22,7 +24,14 @@
 </script>
 <svelte:head><title>Meals · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-4xl px-5 py-8">
-  <a href={resolve('/dashboard')} class="text-teal-700">Back to home</a>
+  <SegmentedNav ariaLabel="Meals navigation">
+    <a href={resolve('/meals')} aria-current="page" class={segmentedTabClasses(true)}>Weekly plan</a>
+    <a href={resolve('/meals/recipes')} class={segmentedTabClasses(false)}>Recipe Box</a>
+    {#if data.role === 'parent'}
+      <a href={resolve('/meals/again')} class={segmentedTabClasses(false)}>Plan it again from a recent meal</a>
+      <a href={resolve(`/meals/shop?week=${data.weekStart}`)} class={segmentedTabClasses(false)}>Shop the week</a>
+    {/if}
+  </SegmentedNav>
   <h1 class="mt-5 text-3xl font-bold">What's cooking?</h1>
   <nav aria-label="Meal week" class="mt-4 flex flex-wrap items-center gap-2 text-teal-700">
     <a href={resolve(`/meals?week=${data.previousWeek}`)} class="rounded-xl border border-teal-700 px-4 py-3">Previous week</a>
@@ -33,15 +42,6 @@
   <form method="GET" class="mt-4 flex flex-wrap items-end gap-3" aria-label="Jump to a meal date"><label>Jump to a date<input name="date" type="date" bind:value={selectedDate} required class="mt-1 block rounded-lg border p-3" /></label><button class="rounded-xl border border-teal-700 px-4 py-3">Show week</button></form>
   {#if form?.message && !form?.ingredientReview}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">{form.message}</p>{/if}
   {#if form?.ingredientReview}<IngredientReview review={form.ingredientReview} date={data.date} message={form.message} />{/if}
-  {#if data.role === 'parent'}
-    <p class="mt-4 flex flex-wrap gap-2">
-      <a href={resolve('/meals/recipes')} class="rounded-xl border border-teal-700 px-4 py-3 inline-block font-semibold text-teal-800">Recipe Box</a>
-      <a href={resolve('/meals/again')} class="rounded-xl border border-teal-700 px-4 py-3 inline-block text-teal-700">Plan it again from a recent meal</a>
-      <a href={resolve(`/meals/shop?week=${data.weekStart}`)} class="rounded-xl border border-teal-700 px-4 py-3 inline-block text-teal-700">Shop the week</a>
-    </p>
-  {:else}
-    <p class="mt-4"><a href={resolve('/meals/recipes')} class="rounded-xl border border-teal-700 px-4 py-3 inline-block font-semibold text-teal-800">Recipe Box</a></p>
-  {/if}
   {#if data.role === 'parent'}
     <div id="add-meal">
       <Disclosure class="mt-6 rounded-2xl bg-white p-5 shadow-sm" expanded={data.plan || !!newMeal}><summary class="cursor-pointer text-xl font-bold">Add a meal</summary><MealForm label="Add meal" viewDate={data.date} initial={newMeal ?? { date: data.date, submissionKey: data.submissionKey }} /></Disclosure>

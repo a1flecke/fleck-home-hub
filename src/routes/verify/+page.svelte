@@ -5,7 +5,8 @@
   import Card from '../../lib/ui/Card.svelte';
   import Notice from '../../lib/ui/Notice.svelte';
   import PageHeader from '../../lib/ui/PageHeader.svelte';
-  import { buttonClasses } from '../../lib/ui/styles';
+  import SegmentedNav from '../../lib/ui/SegmentedNav.svelte';
+  import { buttonClasses, segmentedTabClasses } from '../../lib/ui/styles';
   import Disclosure from '../calendar/Disclosure.svelte';
   import type { PageData } from './$types';
   type ReviewError = { id: string; action: string; reason: string };
@@ -42,7 +43,13 @@
 </script>
 <svelte:head><title>Review completed chores · Fleck Home Hub</title></svelte:head>
 <main class="mx-auto max-w-4xl px-5 py-8 text-stone-900">
-  <a href={resolve('/dashboard')} class="inline-block pb-4 text-sm font-semibold text-teal-700 underline">Back to My Day</a>
+  <SegmentedNav ariaLabel="Chore management" class="mb-6">
+    <a href={resolve('/chores/week')} class={segmentedTabClasses(false)}>Chore week</a>
+    <a href={resolve('/verify')} class={segmentedTabClasses(true)} aria-current="page">Review chores</a>
+    <a href={resolve('/chores/history?scope=verified')} class={segmentedTabClasses(false)}>Chore history</a>
+    <a href={resolve('/chores/series')} class={segmentedTabClasses(false)}>Recurring schedules</a>
+    <a href={resolve('/chores/recovery')} class={segmentedTabClasses(false)}>Missed dates</a>
+  </SegmentedNav>
   <PageHeader
     title="Review completed chores"
     description="Verify work to record its reward, or return it with a reason. Pending rewards are not earned until you verify them."
