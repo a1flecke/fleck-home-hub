@@ -4,7 +4,7 @@
 </script>
 
 {#if expanded}
-  <details class={className} open>{@render children()}</details>
+  <details class={`hub-disclosure ${className}`.trim()} open>{@render children()}</details>
 {:else}
-  <details class={className}>{@render children()}</details>
+  <details class={`hub-disclosure ${className}`.trim()}>{@render children()}</details>
 {/if}

@@ -1,3 +1,243 @@
 @import 'tailwindcss';
-:root { font-family: system-ui, sans-serif; color: #35443b; background: #faf8f1; }
-body { margin: 0; }
+
+@theme {
+  --font-sans:
+    ui-sans-serif, -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Inter', 'Segoe UI', Roboto,
+    'Helvetica Neue', system-ui, sans-serif;
+  --font-display:
+    'SF Pro Display', 'Plus Jakarta Sans', 'Inter', ui-sans-serif, -apple-system, BlinkMacSystemFont,
+    'Segoe UI', system-ui, sans-serif;
+  --font-mono:
+    ui-monospace, 'SF Mono', 'JetBrains Mono', 'Cascadia Code', Menlo, Monaco, Consolas, monospace;
+
+  --color-canvas: #faf8f1;
+  --color-canvas-subtle: #f2eee4;
+  --color-surface: #ffffff;
+  --color-surface-warm: #fdf8eb;
+  --color-surface-spruce: #eef8f6;
+
+  --color-ink: #1c2421;
+  --color-ink-secondary: #4a5550;
+  --color-ink-muted: #6b7671;
+
+  --color-border-subtle: #e7e2d8;
+  --color-border-default: #d6d0c4;
+  --color-border-strong: #b7afa0;
+
+  --color-spruce-600: #0d9488;
+  --color-spruce-700: #0f766e;
+  --color-spruce-800: #115e59;
+  --color-spruce-900: #134e4a;
+
+  --shadow-card: 0 1px 2px rgba(28, 36, 33, 0.04), 0 4px 12px -2px rgba(28, 36, 33, 0.045);
+  --shadow-card-hover: 0 2px 5px rgba(28, 36, 33, 0.06), 0 10px 22px -4px rgba(28, 36, 33, 0.07);
+  --shadow-float: 0 12px 32px -8px rgba(28, 36, 33, 0.14), 0 2px 6px rgba(28, 36, 33, 0.06);
+}
+
+@layer base {
+  *,
+  ::after,
+  ::before,
+  ::backdrop,
+  ::file-selector-button {
+    border-color: var(--color-border-default);
+  }
+
+  html {
+    font-family: var(--font-sans);
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: 'cv02', 'cv03', 'cv04', 'cv11';
+  }
+
+  body {
+    margin: 0;
+    min-height: 100dvh;
+    color: var(--color-ink);
+    background-color: var(--color-canvas);
+    line-height: 1.5;
+  }
+
+  ::selection {
+    background-color: rgba(15, 118, 110, 0.16);
+    color: var(--color-ink);
+  }
+
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    color: var(--color-ink);
+    text-wrap: balance;
+  }
+
+  h1 {
+    letter-spacing: -0.024em;
+    line-height: 1.16;
+  }
+
+  h2 {
+    letter-spacing: -0.018em;
+    line-height: 1.22;
+  }
+
+  h3 {
+    letter-spacing: -0.012em;
+    line-height: 1.28;
+  }
+
+  time {
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* Tactile, high-legibility defaults for native form controls across all routes */
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']),
+  select,
+  textarea {
+    background-color: var(--color-surface);
+    border-color: var(--color-border-default);
+    border-radius: 0.75rem;
+    color: var(--color-ink);
+    font-size: 0.9375rem;
+    line-height: 1.4;
+    box-shadow: 0 1px 2px rgba(28, 36, 33, 0.03);
+    transition:
+      border-color 140ms ease,
+      box-shadow 140ms ease,
+      background-color 140ms ease;
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']):not([readonly]):hover,
+  select:hover,
+  textarea:hover {
+    border-color: var(--color-border-strong);
+  }
+
+  input:not([type='checkbox']):not([type='radio']):not([type='file']):not([type='range']):not([type='color']):focus,
+  select:focus,
+  textarea:focus {
+    border-color: var(--color-spruce-700);
+    outline: none;
+    box-shadow: 0 0 0 3px rgba(15, 118, 110, 0.18);
+  }
+
+  input[readonly] {
+    background-color: var(--color-canvas-subtle);
+    color: var(--color-ink-secondary);
+  }
+
+  input[type='checkbox'],
+  input[type='radio'] {
+    accent-color: var(--color-spruce-700);
+    cursor: pointer;
+  }
+
+  label {
+    font-size: 0.875rem;
+    font-weight: 500;
+    color: #29332f;
+  }
+
+  button,
+  summary,
+  a {
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  a:focus-visible,
+  button:focus-visible,
+  summary:focus-visible {
+    outline: 2px solid var(--color-spruce-700);
+    outline-offset: 2px;
+    border-radius: 0.5rem;
+  }
+
+  /* Upgrade native <details>/<summary> disclosures without disturbing accessible names */
+  details > summary {
+    list-style: none;
+    cursor: pointer;
+    user-select: none;
+  }
+
+  details > summary::-webkit-details-marker {
+    display: none;
+  }
+}
+
+/* Styled disclosure panel with zero-text geometric chevron (safe for exact getByText locators) */
+.hub-disclosure > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  transition: color 140ms ease;
+}
+
+.hub-disclosure > summary:hover {
+  color: var(--color-spruce-800);
+}
+
+.hub-disclosure > summary::after {
+  content: '';
+  flex-shrink: 0;
+  width: 0.5rem;
+  height: 0.5rem;
+  margin-right: 0.25rem;
+  border-right: 2px solid currentColor;
+  border-bottom: 2px solid currentColor;
+  opacity: 0.65;
+  transform: rotate(-45deg);
+  transition:
+    transform 160ms ease,
+    opacity 160ms ease;
+}
+
+.hub-disclosure[open] > summary::after {
+  opacity: 0.95;
+  transform: rotate(45deg);
+}
+
+/* Hide scrollbars cleanly on horizontal chip/tab rails while preserving touch/trackpad scroll */
+.hub-scroll-rail {
+  scrollbar-width: none;
+  -ms-overflow-style: none;
+}
+
+.hub-scroll-rail::-webkit-scrollbar {
+  display: none;
+}
+
+/* Bottom clearance on mobile viewports when the fixed mobile bottom tab bar is active */
+.hub-page {
+  margin-inline: auto;
+  width: 100%;
+  max-width: 64rem;
+  padding: 1.5rem 1rem 6rem;
+}
+
+@media (min-width: 640px) {
+  .hub-page {
+    padding: 2rem 1.5rem 6rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .hub-page {
+    padding: 2rem 1.5rem 3.5rem;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

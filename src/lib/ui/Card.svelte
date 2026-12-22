@@ -1,10 +1,12 @@
 <script lang="ts">
   import type { Snippet } from 'svelte';
-  import { cardClasses, type CardTone } from './styles';
+  import { cardClasses, type CardPadding, type CardTone } from './styles';
 
   let {
     as = 'section',
     tone = 'default',
+    padding = 'default',
+    id,
     class: className = '',
     ariaLabel,
     ariaLabelledby,
@@ -12,6 +14,8 @@
   }: {
     as?: 'section' | 'article' | 'div';
     tone?: CardTone;
+    padding?: CardPadding;
+    id?: string;
     class?: string;
     ariaLabel?: string;
     ariaLabelledby?: string;
@@ -19,6 +23,12 @@
   } = $props();
 </script>
 
-<svelte:element this={as} aria-label={ariaLabel} aria-labelledby={ariaLabelledby} class={`${cardClasses(tone)} ${className}`.trim()}>
+<svelte:element
+  this={as}
+  {id}
+  aria-label={ariaLabel}
+  aria-labelledby={ariaLabelledby}
+  class={`${cardClasses(tone, padding)} ${className}`.trim()}
+>
   {@render children()}
 </svelte:element>
