@@ -1,9 +1,20 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
   import { onMount } from 'svelte';
+  import Badge from '../../../../../lib/ui/Badge.svelte';
+  import Card from '../../../../../lib/ui/Card.svelte';
+  import Icon from '../../../../../lib/ui/Icon.svelte';
+  import Notice from '../../../../../lib/ui/Notice.svelte';
+  import PageHeader from '../../../../../lib/ui/PageHeader.svelte';
+  import { buttonClasses } from '../../../../../lib/ui/styles';
   import type { PageData } from './$types';
 
-  type Form = { message: string; conflict: boolean; draft: { name: string; description: string; targetDate: string; shared: boolean; revision: string; requestId: string } };
+  type Form = {
+    message: string;
+    conflict: boolean;
+    draft: { name: string; description: string; targetDate: string; shared: boolean; revision: string; requestId: string };
+  };
+
   let { data, form }: { data: PageData; form: Form | null } = $props();
   let description = $derived(form?.draft.description ?? data.preview?.description ?? '');
   let nameInput = $state<HTMLInputElement>();
@@ -16,49 +27,111 @@
 </script>
 
 <svelte:head><title>Make a fresh list · Family lists</title></svelte:head>
-<main data-hydrated={hydrated} class="mx-auto max-w-3xl px-4 py-7 text-slate-900">
+
+<main data-hydrated={hydrated} class="mx-auto max-w-3xl px-4 py-6 text-stone-900 sm:px-6 sm:py-8">
   {#if data.source.kind === 'template'}
-    <a class="inline-flex min-h-11 items-center font-semibold text-teal-800 underline" href={resolve('/lists/templates')}>← List templates</a>
+    <a class={buttonClasses('ghost', 'sm')} href={resolve('/lists/templates')}>
+      <Icon name="arrow-left" class="h-3.5 w-3.5" />
+      <span>← List templates</span>
+    </a>
   {:else}
-    <a class="inline-flex min-h-11 items-center font-semibold text-teal-800 underline" href={resolve('/lists')}>← Family lists</a>
+    <a class={buttonClasses('ghost', 'sm')} href={resolve('/lists')}>
+      <Icon name="arrow-left" class="h-3.5 w-3.5" />
+      <span>← Family lists</span>
+    </a>
   {/if}
-  <h1 class="mt-2 text-3xl font-bold">Make a fresh list</h1>
-  {#if form?.message}<p role="alert" class="mt-4 rounded-xl bg-amber-100 p-3">{form.message}</p>{/if}
+
+  <div class="mt-3">
+    <PageHeader title="Make a fresh list" />
+  </div>
+
+  {#if form?.message}
+    <Notice tone="alert" class="mt-4">{form.message}</Notice>
+  {/if}
   {#if form?.conflict && data.preview}
-    <a class="inline-flex min-h-11 items-center font-semibold text-teal-800 underline" href={resolve('/lists/copy/[source]/[id]', { source: data.source.kind, id: data.source.id })} data-sveltekit-reload>Reload preview</a>
+    <div class="mt-2">
+      <a
+        class={buttonClasses('soft', 'sm')}
+        href={resolve('/lists/copy/[source]/[id]', { source: data.source.kind, id: data.source.id })}
+        data-sveltekit-reload
+      >Reload preview</a>
+    </div>
   {/if}
+
   {#if data.preview}
-    <section aria-labelledby="copy-preview" class="mt-4 rounded-2xl bg-teal-50 p-4">
-      <h2 id="copy-preview" class="text-xl font-bold">Preview</h2>
-      <p class="mt-1 break-words font-semibold">{data.preview.name}</p>
-      <p class="mt-1 text-sm">{data.preview.items.length} {data.preview.items.length === 1 ? 'item' : 'items'}. Every item starts unchecked.</p>
+    <Card ariaLabelledby="copy-preview" tone="subtle" class="mt-5">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="copy-preview" class="text-lg font-bold text-stone-950">Preview</h2>
+        <Badge tone="primary">{data.preview.items.length} {data.preview.items.length === 1 ? 'item' : 'items'}</Badge>
+      </div>
+      <p class="mt-1 break-words text-sm font-semibold text-teal-950">{data.preview.name}</p>
+      <p class="mt-0.5 text-xs text-stone-600">Every item starts unchecked.</p>
       {#if data.preview.items.length}
-        <ol class="mt-3 list-decimal space-y-1 pl-6">
-          {#each data.preview.items as item, index (index)}<li class="break-words">{item}</li>{/each}
+        <ol class="mt-3 list-decimal space-y-1 pl-5 text-sm text-stone-800">
+          {#each data.preview.items as item, index (index)}
+            <li class="break-words">{item}</li>
+          {/each}
         </ol>
       {/if}
-    </section>
+    </Card>
   {:else}
-    <p class="mt-2">This source is no longer available.</p>
+    <Card class="mt-5">
+      <p class="text-sm text-stone-600">This source is no longer available.</p>
+    </Card>
   {/if}
+
   {#if data.preview || form?.draft}
-    <form method="POST" action="?/create" aria-label="Create a fresh list" class="mt-4 grid gap-3 rounded-2xl bg-white p-4 shadow-sm">
-      <input type="hidden" name="revision" value={form?.draft.revision ?? data.preview?.revision} />
-      <input type="hidden" name="requestId" value={form?.draft.requestId ?? data.requestId} />
-      <label>List name
-        <input bind:this={nameInput} name="name" required maxlength="120" defaultValue={form?.draft.name ?? data.preview?.name ?? ''} class="mt-1 block w-full rounded-lg border p-3" />
-      </label>
-      <label>Description (optional)
-        <textarea name="description" maxlength="1000" rows="2" bind:value={description} class="mt-1 block w-full rounded-lg border p-3"></textarea>
-      </label>
-      <label>Target date (optional)
-        <input name="targetDate" type="date" defaultValue={form?.draft.targetDate ?? ''} class="mt-1 block w-full rounded-lg border p-3" />
-      </label>
-      <label class="flex min-h-11 items-center gap-3">
-        <input class="h-5 w-5" type="checkbox" name="shared" value="yes" defaultChecked={form?.draft.shared ?? false} /> Share with family
-      </label>
-      <p class="text-sm">Your new list is private to parents unless you share it.</p>
-      <button disabled={!data.preview} class="rounded-xl bg-teal-700 px-4 py-3 font-bold text-white disabled:bg-slate-500">Create list</button>
-    </form>
+    <Card class="mt-5">
+      <form method="POST" action="?/create" aria-label="Create a fresh list" class="grid gap-3.5">
+        <input type="hidden" name="revision" value={form?.draft.revision ?? data.preview?.revision} />
+        <input type="hidden" name="requestId" value={form?.draft.requestId ?? data.requestId} />
+        <div class="grid gap-3.5 sm:grid-cols-2">
+          <label>
+            List name
+            <input
+              bind:this={nameInput}
+              name="name"
+              required
+              maxlength="120"
+              defaultValue={form?.draft.name ?? data.preview?.name ?? ''}
+              class="mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5"
+            />
+          </label>
+          <label>
+            Target date (optional)
+            <input
+              name="targetDate"
+              type="date"
+              defaultValue={form?.draft.targetDate ?? ''}
+              class="mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5"
+            />
+          </label>
+        </div>
+        <label>
+          Description (optional)
+          <textarea
+            name="description"
+            maxlength="1000"
+            rows="2"
+            bind:value={description}
+            class="mt-1 block w-full rounded-xl border border-stone-300 bg-white px-3.5 py-2.5"
+          ></textarea>
+        </label>
+        <label class="inline-flex min-h-10 items-center gap-2.5 text-sm font-medium text-stone-800">
+          <input
+            class="h-4 w-4 rounded"
+            type="checkbox"
+            name="shared"
+            value="yes"
+            defaultChecked={form?.draft.shared ?? false}
+          />
+          <span>Share with family</span>
+        </label>
+        <p class="text-xs text-stone-500">Your new list is private to parents unless you share it.</p>
+        <div>
+          <button disabled={!data.preview} class={buttonClasses('primary', 'md')}>Create list</button>
+        </div>
+      </form>
+    </Card>
   {/if}
 </main>
