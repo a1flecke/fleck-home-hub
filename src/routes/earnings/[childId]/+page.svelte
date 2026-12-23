@@ -1,54 +1,187 @@
 <script lang="ts">
   import { resolve } from '$app/paths';
+  import { formatMediumDate } from '../../../lib/dates/format';
+  import Badge from '../../../lib/ui/Badge.svelte';
+  import Card from '../../../lib/ui/Card.svelte';
+  import EmptyState from '../../../lib/ui/EmptyState.svelte';
+  import Icon from '../../../lib/ui/Icon.svelte';
+  import Notice from '../../../lib/ui/Notice.svelte';
+  import PageHeader from '../../../lib/ui/PageHeader.svelte';
+  import { buttonClasses, inputClasses } from '../../../lib/ui/styles';
   import Disclosure from '../../calendar/Disclosure.svelte';
   import type { PageData } from './$types';
+
   type FormResult = { message: string; correctionError?: { id: string; reason: string } };
   let { data, form }: { data: PageData; form: FormResult | null } = $props();
   const money = (cents: number) => `$${(cents / 100).toFixed(2)}`;
 </script>
+
 <svelte:head><title>Payment history · Fleck Home Hub</title></svelte:head>
-<main class="mx-auto max-w-4xl px-5 py-8">
-  <a href={resolve('/dashboard')} class="text-teal-700">Back to My Day</a>
-  <h1 class="mt-6 text-3xl font-bold">{data.child.name}'s payments</h1>
-  <p class="mt-2">Verified earnings and recorded payments. Pending chores are not money owed until a parent verifies them.</p>
-  {#if data.notice === 'corrected'}<p role="status" class="mt-4 rounded-xl bg-teal-50 p-4">Payment correction recorded. The amount owed was restored.</p>{/if}
-  {#if form?.message}<p role="alert" class="mt-4 rounded-xl bg-rose-50 p-4">{form.message}</p>{/if}
-  <section aria-label="Earnings summary" class="mt-6 rounded-2xl bg-amber-50 p-5">
-    <h2 class="text-xl font-bold">Earnings summary</h2>
-    <p class="mt-2">Waiting for verification: {money(data.pendingCents)} · {data.pendingCount} {data.pendingCount === 1 ? 'chore' : 'chores'}</p>
-    <p>Verified earnings owed: {money(data.balance.owed)}</p>
-    <p>Paid so far: {money(data.balance.paid)}</p>
-    <p>Total verified earnings: {money(data.balance.earned)}</p>
-  </section>
-  <p class="mt-5 text-sm">Showing {data.items.length} of {data.total} payments.</p>
-  {#if data.pageCount > 1}
-    <nav aria-label="Payment history pages" class="mt-3 flex flex-wrap items-center gap-4">
-      {#if data.page > 1}<a href={resolve(`/earnings/[childId]?page=${data.page - 1}`, { childId: data.child.id })} class="text-teal-800 underline">Previous page</a>{/if}
-      <span>Page {data.page} of {data.pageCount}</span>
-      {#if data.page < data.pageCount}<a href={resolve(`/earnings/[childId]?page=${data.page + 1}`, { childId: data.child.id })} class="text-teal-800 underline">Next page</a>{/if}
-    </nav>
+
+<main class="hub-page">
+  <div class="mb-4">
+    <a href={resolve('/dashboard')} class={buttonClasses('ghost', 'sm')}>
+      <Icon name="arrow-left" class="h-4 w-4 shrink-0" />
+      Back to My Day
+    </a>
+  </div>
+
+  <PageHeader
+    eyebrow="Earnings ledger"
+    title={`${data.child.name}'s payments`}
+    description="Verified earnings and recorded payments. Pending chores are not money owed until a parent verifies them."
+  />
+
+  {#if data.notice === 'corrected'}
+    <Notice tone="status" class="mt-5">Payment correction recorded. The amount owed was restored.</Notice>
   {/if}
-  <section aria-label="Recorded payments" class="mt-4 grid gap-4">
+  {#if form?.message}
+    <Notice tone="alert" class="mt-5">{form.message}</Notice>
+  {/if}
+
+  <Card as="section" ariaLabel="Earnings summary" tone="warm" class="mt-6">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 class="text-lg font-bold text-stone-950">Earnings summary</h2>
+      <Badge tone={data.balance.owed > 0 ? 'primary' : 'neutral'}>
+        {data.balance.owed > 0 ? 'Balance owed' : 'Settled'}
+      </Badge>
+    </div>
+
+    <div class="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2">
+      <div class="rounded-xl border border-amber-200/80 bg-white/85 px-4 py-3.5">
+        <p class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-sm font-medium text-stone-700">
+          Verified earnings owed:
+          <span class="text-xl font-bold tracking-tight text-teal-900 tabular-nums">{money(data.balance.owed)}</span>
+        </p>
+      </div>
+      <div class="rounded-xl border border-amber-200/80 bg-white/85 px-4 py-3.5">
+        <p class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-sm font-medium text-stone-700">
+          Paid so far:
+          <span class="text-xl font-bold tracking-tight text-stone-900 tabular-nums">{money(data.balance.paid)}</span>
+        </p>
+      </div>
+      <div class="rounded-xl border border-amber-200/80 bg-white/85 px-4 py-3.5">
+        <p class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-sm font-medium text-stone-700">
+          Total verified earnings:
+          <span class="text-lg font-semibold tracking-tight text-stone-900 tabular-nums">{money(data.balance.earned)}</span>
+        </p>
+      </div>
+      <div class="rounded-xl border border-amber-200/80 bg-white/85 px-4 py-3.5">
+        <p class="flex flex-wrap items-baseline justify-between gap-x-2 gap-y-1 text-sm font-medium text-stone-700">
+          Waiting for verification:
+          <span class="font-semibold text-amber-950 tabular-nums">
+            {money(data.pendingCents)} · {data.pendingCount} {data.pendingCount === 1 ? 'chore' : 'chores'}
+          </span>
+        </p>
+      </div>
+    </div>
+  </Card>
+
+  <div class="mt-6 flex flex-wrap items-center justify-between gap-3 text-sm text-stone-600">
+    <p>Showing {data.items.length} of {data.total} payments.</p>
+    {#if data.pageCount > 1}
+      <nav aria-label="Payment history pages" class="flex flex-wrap items-center gap-2">
+        {#if data.page > 1}
+          <a
+            href={resolve(`/earnings/[childId]?page=${data.page - 1}`, { childId: data.child.id })}
+            class={buttonClasses('ghost', 'sm')}
+          >
+            <Icon name="chevron-left" class="h-4 w-4 shrink-0" />
+            Previous page
+          </a>
+        {/if}
+        <span class="px-1 font-medium tabular-nums">Page {data.page} of {data.pageCount}</span>
+        {#if data.page < data.pageCount}
+          <a
+            href={resolve(`/earnings/[childId]?page=${data.page + 1}`, { childId: data.child.id })}
+            class={buttonClasses('ghost', 'sm')}
+          >
+            Next page
+            <Icon name="chevron-right" class="h-4 w-4 shrink-0" />
+          </a>
+        {/if}
+      </nav>
+    {/if}
+  </div>
+
+  <section aria-label="Recorded payments" class="mt-4 grid gap-3.5">
     {#each data.items as payment (payment.id)}
       {@const rejected = form?.correctionError?.id === payment.id ? form.correctionError : undefined}
-      <article class="rounded-2xl bg-white p-5 shadow-sm">
-        <h2 class="font-bold"><time datetime={payment.paidDate}>{payment.paidDate}</time> · {money(payment.amountCents)}</h2>
-        {#if payment.note}<p class="mt-1">{payment.note}</p>{/if}
-        {#if payment.reversalReason}<p class="mt-2 font-semibold">Corrected: {payment.reversalReason}</p>{:else if data.role === 'parent'}
-          <Disclosure class="mt-3" expanded={!!rejected}><summary class="cursor-pointer font-semibold">Correct this payment</summary><p class="mt-2 text-sm">This reverses the whole record and restores the amount owed; it does not transfer money.</p>
-            <form method="POST" action={'?/reversePayout&page=' + data.page} class="mt-3 grid gap-2"><input type="hidden" name="id" value={payment.id} /><label>Correction reason<input name="reason" required maxlength="1000" defaultValue={rejected?.reason ?? ''} class="mt-1 block w-full rounded-lg border p-3" /></label><button class="rounded-xl border border-teal-700 px-4 py-3">Record correction</button></form>
+      <Card as="article" class="min-w-0">
+        <div class="flex flex-wrap items-start justify-between gap-2.5">
+          <h2 class="text-base font-bold text-stone-950 sm:text-lg">
+            <time datetime={payment.paidDate}>{formatMediumDate(payment.paidDate)}</time>
+            ·
+            <span class="tabular-nums">{money(payment.amountCents)}</span>
+          </h2>
+          {#if payment.reversalReason}
+            <Badge tone="warning">Correction</Badge>
+          {:else}
+            <Badge tone="success">Payout</Badge>
+          {/if}
+        </div>
+
+        {#if payment.note}
+          <p class="mt-2 text-sm leading-relaxed text-stone-700">{payment.note}</p>
+        {/if}
+
+        {#if payment.reversalReason}
+          <p class="mt-3 rounded-xl border border-amber-200/80 bg-amber-50/80 px-3.5 py-2.5 text-sm font-semibold text-amber-950">
+            Corrected: {payment.reversalReason}
+          </p>
+        {:else if data.role === 'parent'}
+          <Disclosure class="mt-4 border-t border-stone-200/80 pt-3" expanded={!!rejected}>
+            <summary class="min-h-9 rounded-lg px-1 py-1 text-sm font-semibold text-stone-700 hover:text-teal-800">Correct this payment</summary>
+            <div class="mt-2 grid gap-3 rounded-xl border border-stone-200/80 bg-stone-50/80 p-3.5">
+              <p class="text-sm text-stone-600">
+                This reverses the whole record and restores the amount owed; it does not transfer money.
+              </p>
+              <form method="POST" action={'?/reversePayout&page=' + data.page} class="grid gap-3">
+                <input type="hidden" name="id" value={payment.id} />
+                <label class="block text-sm font-medium text-stone-900">
+                  Correction reason
+                  <input
+                    name="reason"
+                    required
+                    maxlength="1000"
+                    defaultValue={rejected?.reason ?? ''}
+                    class={`${inputClasses(!!rejected)} mt-1.5`}
+                  />
+                </label>
+                <div>
+                  <button class={buttonClasses('secondary', 'md')}>Record correction</button>
+                </div>
+              </form>
+            </div>
           </Disclosure>
         {/if}
-      </article>
+      </Card>
     {:else}
-      <p class="rounded-2xl bg-white p-5">No recorded payments yet.</p>
+      <EmptyState icon="wallet" description="No recorded payments yet." compact />
     {/each}
   </section>
+
   {#if data.pageCount > 1}
-    <nav aria-label="Payment history pages" class="mt-6 flex flex-wrap items-center gap-4">
-      {#if data.page > 1}<a href={resolve(`/earnings/[childId]?page=${data.page - 1}`, { childId: data.child.id })} class="text-teal-800 underline">Previous page</a>{/if}
-      <span>Page {data.page} of {data.pageCount}</span>
-      {#if data.page < data.pageCount}<a href={resolve(`/earnings/[childId]?page=${data.page + 1}`, { childId: data.child.id })} class="text-teal-800 underline">Next page</a>{/if}
+    <nav aria-label="Payment history pages" class="mt-7 flex flex-wrap items-center justify-center gap-2 text-sm text-stone-600">
+      {#if data.page > 1}
+        <a
+          href={resolve(`/earnings/[childId]?page=${data.page - 1}`, { childId: data.child.id })}
+          class={buttonClasses('ghost', 'sm')}
+        >
+          <Icon name="chevron-left" class="h-4 w-4 shrink-0" />
+          Previous page
+        </a>
+      {/if}
+      <span class="px-1 font-medium tabular-nums">Page {data.page} of {data.pageCount}</span>
+      {#if data.page < data.pageCount}
+        <a
+          href={resolve(`/earnings/[childId]?page=${data.page + 1}`, { childId: data.child.id })}
+          class={buttonClasses('ghost', 'sm')}
+        >
+          Next page
+          <Icon name="chevron-right" class="h-4 w-4 shrink-0" />
+        </a>
+      {/if}
     </nav>
   {/if}
 </main>
