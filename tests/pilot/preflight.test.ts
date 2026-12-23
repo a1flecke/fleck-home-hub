@@ -242,8 +242,17 @@ describe('reporting and the command line', () => {
   it('is read-only: the command line creates and changes nothing in the fixture', () => {
     const file = validEnvFile();
     const before = snapshot(dir);
-    // PATH deliberately excludes mise: mise itself may write its own state directory.
-    const result = spawnSync(process.execPath, [resolve('scripts/pilot/preflight.mjs'), '--config-file', file], { encoding: 'utf8', env: { PATH: '/usr/bin:/bin', HOME: dir } });
+    // Keep mise's own state directory outside the fixture: on systems where mise is installed in /usr/bin it remains on PATH.
+    const miseState = mkdtempSync(join(tmpdir(), 'hub-preflight-mise-'));
+    let result;
+    try {
+      result = spawnSync(process.execPath, [resolve('scripts/pilot/preflight.mjs'), '--config-file', file], {
+        encoding: 'utf8',
+        env: { PATH: '/usr/bin:/bin', HOME: dir, XDG_STATE_HOME: miseState, MISE_STATE_DIR: miseState }
+      });
+    } finally {
+      rmSync(miseState, { recursive: true, force: true });
+    }
     const after = snapshot(dir);
     expect([0, 1]).toContain(result.status);
     expect(result.stdout).toMatch(/\[(PASS|WARN|FAIL|UNKNOWN)\]/);
