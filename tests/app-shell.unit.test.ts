@@ -1,5 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { appShellNavItems, isNavItemActive, shouldShowAppShell } from '../src/lib/navigation/app-shell';
+import {
+  appShellNavItems,
+  isNavItemActive,
+  memberInitials,
+  shouldShowAppShell
+} from '../src/lib/navigation/app-shell';
+import { ICON_NAMES } from '../src/lib/ui/icons';
 
 describe('appShell navigation helpers', () => {
   it('hides the app shell on public, auth, onboarding, and full-screen display routes', () => {
@@ -64,6 +70,33 @@ describe('appShell navigation helpers', () => {
     expect(kidItems).not.toContain('Expenses');
     expect(kidItems).not.toContain('Chore week');
     expect(kidItems).not.toContain('Family display');
+  });
+
+  it('assigns a valid UI icon and visual navigation group to every destination', () => {
+    const validIcons = new Set<string>(ICON_NAMES);
+    for (const role of ['parent', 'kid'] as const) {
+      const items = appShellNavItems(role);
+      for (const item of items) {
+        expect(validIcons.has(item.icon), `invalid icon ${item.icon} for ${item.label}`).toBe(true);
+        expect(['daily', 'household']).toContain(item.group);
+      }
+      expect(items.filter(item => item.group === 'daily').map(item => item.href)).toEqual([
+        '/dashboard',
+        '/calendar',
+        '/lists',
+        '/meals',
+        '/groceries',
+        '/pinboard'
+      ]);
+      expect(items.at(-1)?.group).toBe('household');
+    }
+  });
+
+  it('formats compact avatar initials from household member names', () => {
+    expect(memberInitials('Sample Parent')).toBe('SP');
+    expect(memberInitials('Maya')).toBe('M');
+    expect(memberInitials('  alex   jordan  lee ')).toBe('AL');
+    expect(memberInitials('   ')).toBe('?');
   });
 
   it('matches active navigation items across nested routes', () => {
